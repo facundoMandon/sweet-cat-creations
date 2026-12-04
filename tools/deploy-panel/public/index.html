@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Deploys · Black Cats</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
+    --text: #e7e9ee; --muted: #8b93a7; --ok: #3fb950; --run: #4c8dff;
+    --fail: #f85149; --warn: #d29922; --idle: #4b5263; --accent: #ff664b;
+    --radius: 14px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+  a { color: inherit; }
+  header {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 12px;
+    align-items: center; justify-content: space-between; padding: 14px 24px;
+    background: rgba(15,17,21,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+  }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: .2px; }
+  header h1 span { color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  main { padding: 20px 24px 40px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .card h2 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .tag { font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; background: var(--panel2); border: 1px solid var(--line); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); flex: none; }
+  .ok .dot, .dot.ok { background: var(--ok); }
+  .fail .dot, .dot.fail { background: var(--fail); }
+  .run .dot, .dot.run { background: var(--run); animation: pulse 1.2s infinite; }
+  .warn .dot, .dot.warn { background: var(--warn); }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  /* Pipeline estilo Jenkins */
+  .stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .stage { padding: 8px 6px; text-align: center; font-size: 12px; font-weight: 600; border-radius: 8px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); position: relative; overflow: hidden; }
+  .stage.done { background: rgba(63,185,80,.15); color: #7ee787; border-color: rgba(63,185,80,.4); }
+  .stage.current { background: rgba(76,141,255,.15); color: #a5c4ff; border-color: rgba(76,141,255,.5); }
+  .stage.current::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent); animation: sweep 1.4s infinite; }
+  .stage.failed { background: rgba(248,81,73,.15); color: #ffa198; border-color: rgba(248,81,73,.5); }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+  .bar { height: 10px; background: var(--panel2); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--run); transition: width .6s ease; }
+  .bar.ok > i { background: var(--ok); } .bar.fail > i { background: var(--fail); } .bar.idle > i { background: var(--idle); }
+  .bar.run > i { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 8px, transparent 8px 16px); background-size: 22px 22px; animation: stripes .8s linear infinite; }
+  @keyframes stripes { to { background-position: 22px 0; } }
+
+  .commit { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history { display: flex; flex-direction: column; gap: 2px; }
+  .hist { display: grid; grid-template-columns: 14px 1fr auto auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; text-decoration: none; }
+  .hist:hover { background: var(--panel2); }
+  .sq { width: 12px; height: 12px; border-radius: 3px; background: var(--idle); }
+  .sq.ok { background: var(--ok); } .sq.fail { background: var(--fail); } .sq.run { background: var(--run); animation: pulse 1.2s infinite; } .sq.warn { background: var(--warn); }
+  button { font: inherit; font-weight: 600; font-size: 13px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+  button:hover { border-color: #3b4252; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a0f0c; }
+  button.danger { color: #ffa198; }
+  button:disabled { opacity: .5; cursor: progress; }
+  .err { color: #ffa198; background: rgba(248,81,73,.1); border: 1px solid rgba(248,81,73,.35); padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+  .empty { color: var(--muted); border: 1px dashed var(--line); padding: 14px; border-radius: 10px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 6px 4px; border-top: 1px solid var(--line); }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🐈‍⬛ Deploys <span>Black Cats</span></h1>
+  <div class="row">
+    <span id="h-api" class="pill"><span class="dot"></span>API</span>
+    <span id="h-front" class="pill"><span class="dot"></span>Front</span>
+    <span class="muted small" id="updated">Cargando…</span>
+    <button id="refresh">Actualizar</button>
+  </div>
+</header>
+<main id="grid"></main>
+<div id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const PHASE_CLASS = { success: "ok", failed: "fail", running: "run", queued: "run", canceled: "warn", inactive: "idle", unknown: "idle" };
+const DEFAULT_ESTIMATE = { render: 240, netlify: 90 };
+
+let state = null;
+let timer = null;
+let lastHealth = 0;
+
+function ago(iso) {
+  if (!iso) return "";
+  const s = Math.round((Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return `hace ${s}s`;
+  if (s < 3600) return `hace ${Math.round(s / 60)} min`;
+  if (s < 86400) return `hace ${Math.round(s / 3600)} h`;
+  return `el ${new Date(iso).toLocaleDateString("es-AR", { day: "numeric", month: "short" })}`;
+}
+const dur = (s) => (s == null ? "" : s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`);
+
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 3500);
+}
+
+/** Progreso estilo Jenkins: tiempo transcurrido vs. duración típica. */
+function progress(d, estimate) {
+  if (!d) return { pct: 0, cls: "idle", text: "Sin deploys" };
+  const cls = PHASE_CLASS[d.phase] ?? "idle";
+  if (d.phase === "success" || d.phase === "inactive") return { pct: 100, cls: "ok", text: `${d.label} · ${dur(d.duration)}` };
+  if (d.phase === "failed") return { pct: Math.round(((d.stage + 1) / 4) * 100), cls: "fail", text: d.label };
+  if (d.phase === "canceled") return { pct: 0, cls: "idle", text: d.label };
+  const elapsed = Math.round((Date.now() - new Date(d.startedAt)) / 1000);
+  const est = estimate || 120;
+  const byTime = Math.min(95, Math.round((elapsed / est) * 100));
+  const byStage = d.phase === "queued" ? 3 : d.stage === 1 ? 10 : 60;
+  const pct = Math.max(byTime, byStage);
+  return { pct, cls: "run", text: `${d.label} · ${dur(elapsed)} de ~${dur(est)}` };
+}
+
+function stagesHtml(d, stages) {
+  return `<div class="stages">${stages.map((name, i) => {
+    let c = "";
+    if (d) {
+      if (d.phase === "success" || d.phase === "inactive") c = "done";
+      else if (d.phase === "failed") c = i < d.stage ? "done" : i === d.stage ? "failed" : "";
+      else if (d.phase === "running" || d.phase === "queued") c = i < d.stage ? "done" : i === d.stage ? "current" : "";
+    }
+    return `<div class="stage ${c}">${esc(name)}</div>`;
+  }).join("")}</div>`;
+}
+
+function historyHtml(deploys) {
+  if (!deploys.length) return `<div class="empty">Todavía no hay deploys.</div>`;
+  return `<div class="history">${deploys.slice(0, 8).map((d) => `
+    <a class="hist" href="${esc(d.url ?? "#")}" target="_blank" rel="noopener">
+      <span class="sq ${PHASE_CLASS[d.phase] ?? ""}" title="${esc(d.label)}"></span>
+      <span class="commit">${esc(d.commit?.sha ?? "")} ${esc(d.commit?.message ?? d.branch ?? d.trigger ?? "")}</span>
+      <span class="muted small">${esc(d.phase === "running" || d.phase === "queued" ? d.label : dur(d.duration))}</span>
+      <span class="muted small">${esc(ago(d.createdAt))}</span>
+    </a>`).join("")}</div>`;
+}
+
+function pipelineCard({ provider, title, links, deploys, estimate, actionsHtml, extra = "" }) {
+  const d = deploys[0];
+  const p = progress(d, estimate);
+  return `<section class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2>${esc(title)} <span class="tag">${esc(provider)}</span></h2>
+      <div class="row small">${links}</div>
+    </div>
+    ${extra}
+    ${stagesHtml(d, state.stages)}
+    <div>
+      <div class="bar ${p.cls}"><i style="width:${p.pct}%"></i></div>
+      <div class="row small" style="justify-content:space-between;margin-top:6px">
+        <span>${esc(p.text)}</span><span class="muted">${p.pct}%</span>
+      </div>
+    </div>
+    ${d?.commit ? `<div class="commit">Último: ${esc(d.commit.sha)} · ${esc(d.commit.message)}</div>` : ""}
+    ${d?.error ? `<div class="err">${esc(d.error)}</div>` : ""}
+    <div class="row">${actionsHtml(d)}</div>
+    <div><div class="muted small" style="margin-bottom:6px">Historial</div>${historyHtml(deploys)}</div>
+  </section>`;
+}
+
+function notConfigured(name, vars) {
+  return `<section class="card"><h2>${esc(name)}</h2><div class="empty">Sin configurar. Completá ${vars.map((v) => `<code>${v}</code>`).join(", ")} en <code>tools/deploy-panel/.env</code> y reiniciá el panel.</div></section>`;
+}
+const errorCard = (name, msg) => `<section class="card"><h2>${esc(name)}</h2><div class="err">${esc(msg)}</div></section>`;
+const running = (d) => d && (d.phase === "running" || d.phase === "queued");
+
+function render() {
+  const grid = $("#grid");
+  const parts = [];
+
+  // Render
+  const r = state.render;
+  if (!r.configured) parts.push(notConfigured("Render (API)", ["RENDER_API_KEY"]));
+  else if (r.error) parts.push(errorCard("Render", r.error));
+  else for (const s of r.services) {
+    parts.push(pipelineCard({
+      provider: "Render",
+      title: s.name,
+      links: `${s.url ? `<a href="${esc(s.url)}" target="_blank">Abrir</a> · ` : ""}<a href="${esc(s.dashboard)}" target="_blank">Dashboard</a>`,
+      deploys: s.deploys,
+      estimate: s.estimate ?? DEFAULT_ESTIMATE.render,
+      extra: s.suspended ? `<div class="err">Servicio suspendido</div>` : `<div class="muted small">Rama: ${esc(s.branch ?? "-")} · ${esc(s.type)}</div>`,
+      actionsHtml: (d) => `
+        <button class="primary" data-act="render-deploy" data-service="${esc(s.id)}">Re-deploy</button>
+        <button data-act="render-deploy" data-service="${esc(s.id)}" data-clear="1">Limpiar caché y deploy</button>
+        ${running(d) ? `<button class="danger" data-act="render-cancel" data-service="${esc(s.id)}" data-deploy="${esc(d.id)}">Cancelar</button>` : ""}`,
+    }));
+  }
+
+  // Netlify
+  const n = state.netlify;
+  if (!n.configured) parts.push(notConfigured("Netlify (Front)", ["NETLIFY_TOKEN", "NETLIFY_SITE_ID"]));
+  else if (n.error) parts.push(errorCard("Netlify", n.error));
+  else parts.push(pipelineCard({
+    provider: "Netlify",
+    title: n.site.name,
+    links: `<a href="${esc(n.site.url)}" target="_blank">Abrir</a> · <a href="${esc(n.site.dashboard)}" target="_blank">Dashboard</a>`,
+    deploys: n.deploys,
+    estimate: n.estimate ?? DEFAULT_ESTIMATE.netlify,
+    extra: `<div class="muted small">Rama: ${esc(n.site.branch ?? "-")} · ${esc(n.site.repo ?? "")}</div>`,
+    actionsHtml: (d) => `
+      <button class="primary" data-act="netlify-deploy">Re-deploy</button>
+      <button data-act="netlify-deploy" data-clear="1">Limpiar caché y deploy</button>
+      ${running(d) ? `<button class="danger" data-act="netlify-cancel" data-deploy="${esc(d.id)}">Cancelar</button>` : ""}`,
+  }));
+
+  // Neon
+  const db = state.neon;
+  if (!db.configured) parts.push(notConfigured("Neon (Base de datos)", ["NEON_API_KEY", "NEON_PROJECT_ID"]));
+  else if (db.error) parts.push(errorCard("Neon", db.error));
+  else {
+    const main = db.branches.find((b) => b.primary);
+    const ep = db.endpoints.find((e) => e.branchId === main?.id) ?? db.endpoints[0];
+    const epCls = ep?.state === "active" ? "ok" : ep?.pending ? "run" : "idle";
+    const backups = db.branches.filter((b) => !b.primary).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    parts.push(`<section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2>${esc(db.project.name)} <span class="tag">Neon</span></h2>
+        <a class="small" href="${esc(db.project.dashboard)}" target="_blank">Dashboard</a>
+      </div>
+      <div class="row">
+        <span class="pill ${epCls}"><span class="dot"></span>Compute: ${esc(ep?.pending ?? ep?.state ?? "?")}</span>
+        <span class="pill">Postgres ${esc(db.project.pgVersion)}</span>
+        <span class="pill">${esc(db.project.region)}</span>
+      </div>
+      <div class="muted small">Neon no tiene deploys: el compute se duerme solo y se despierta con la primera consulta. Los backups son branches.</div>
+      <div class="row">
+        <button class="primary" data-act="neon-backup">Crear backup ahora</button>
+        ${ep && ep.state !== "active" ? `<button data-act="neon-wake" data-endpoint="${esc(ep.id)}">Despertar</button>` : ""}
+      </div>
+      <div>
+        <div class="muted small" style="margin-bottom:6px">Branches (${db.branches.length})</div>
+        <table>${db.branches.map((b) => `<tr><td>${b.primary ? "⭐ " : ""}${esc(b.name)}</td><td class="muted small">${esc(ago(b.createdAt))}</td><td class="muted small" style="text-align:right">${b.sizeBytes ? (b.sizeBytes / 1048576).toFixed(1) + " MB" : ""}</td></tr>`).join("")}</table>
+        ${backups.length ? "" : `<div class="empty" style="margin-top:8px">Todavía no hay backups.</div>`}
+      </div>
+      <div>
+        <div class="muted small" style="margin-bottom:6px">Últimas operaciones</div>
+        <div class="history">${db.operations.map((o) => `<div class="hist"><span class="sq ${o.status === "finished" ? "ok" : o.status === "failed" || o.status === "error" ? "fail" : "run"}"></span><span class="commit">${esc(o.action)}</span><span class="muted small">${esc(o.status)}</span><span class="muted small">${esc(ago(o.createdAt))}</span></div>`).join("") || `<div class="empty">Sin operaciones recientes.</div>`}</div>
+      </div>
+    </section>`);
+  }
+
+  grid.innerHTML = parts.join("");
+
+  // Salud
+  for (const [id, h] of [["#h-api", state.health?.api], ["#h-front", state.health?.front]]) {
+    if (!h) continue;
+    const el = $(id);
+    el.className = `pill ${h.ok ? "ok" : "fail"}`;
+    el.title = `${h.url} → ${h.status ?? h.error} (${h.ms} ms)`;
+    el.lastChild.textContent = `${id === "#h-api" ? "API" : "Front"} ${h.ok ? `${h.ms} ms` : h.error ?? h.status}`;
+  }
+  $("#updated").textContent = `Actualizado ${new Date(state.at).toLocaleTimeString("es-AR")}`;
+}
+
+function anyRunning() {
+  if (!state) return false;
+  const ds = [
+    ...(state.render.services ?? []).map((s) => s.deploys[0]),
+    state.netlify.deploys?.[0],
+  ];
+  return ds.some(running) || (state.neon.operations ?? []).some((o) => o.status === "running" || o.status === "scheduling");
+}
+
+async function load(forceHealth = false) {
+  clearTimeout(timer);
+  const health = forceHealth || Date.now() - lastHealth > 60000;
+  try {
+    const res = await fetch(`/api/status${health ? "" : "?health=0"}`);
+    const next = await res.json();
+    if (!health && state) next.health = state.health; else lastHealth = Date.now();
+    state = next;
+    render();
+  } catch (e) {
+    $("#updated").textContent = "No se pudo actualizar: ¿está corriendo el servidor?";
+  }
+  timer = setTimeout(load, anyRunning() ? 4000 : 20000);
+}
+
+const CONFIRM = {
+  "render-deploy": "¿Re-desplegar este servicio de Render?",
+  "render-cancel": "¿Cancelar el deploy en curso?",
+  "netlify-deploy": "¿Re-desplegar el front en Netlify?",
+  "netlify-cancel": "¿Cancelar el deploy en curso?",
+  "neon-backup": "¿Crear un branch de backup de la base de producción?",
+  "neon-wake": null,
+};
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const act = b.dataset.act;
+  if (CONFIRM[act] && !confirm(CONFIRM[act] + (b.dataset.clear ? "\n(Se limpia la caché del build)" : ""))) return;
+  b.disabled = true;
+  try {
+    const res = await fetch(`/api/action/${act}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Deploy-Panel": "1" },
+      body: JSON.stringify({
+        serviceId: b.dataset.service, deployId: b.dataset.deploy,
+        endpointId: b.dataset.endpoint, clearCache: !!b.dataset.clear,
+      }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || res.statusText);
+    toast("Listo ✔");
+    setTimeout(() => load(), 1500);
+  } catch (err) {
+    toast(`Error: ${err.message}`);
+  } finally {
+    b.disabled = false;
+  }
+});
+$("#refresh").addEventListener("click", () => load(true));
+load(true);
+</script>
+</body>
+</html>

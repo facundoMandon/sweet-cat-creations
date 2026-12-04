@@ -1,7 +1,7 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MapPin, MessageCircle, MessageSquare, Navigation } from "lucide-react";
+import { MapPin, MessageCircle, MessageSquare, Navigation, Store } from "lucide-react";
 import { orderService, pedidoEstadoService } from "@/lib/services/orders";
 import type { Pedido } from "@/lib/types";
 import { formatCurrency, formatDate, formatDiaCorto, plural, toYmd } from "@/lib/format";
@@ -171,7 +171,11 @@ function AdminPedidos() {
             >
               {cuando(p.PedidoFechaEntrega).texto}
             </span>
-            {u.direccion ? (
+            {p.PedidoModalidad === "retiro" ? (
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-info-foreground">
+                <Store className="size-3" /> Retira en el local
+              </span>
+            ) : u.direccion ? (
               <a
                 href={mapsDirectionsUrl(u)}
                 target="_blank"
@@ -299,7 +303,9 @@ function AdminPedidos() {
               </p>
               <p className="flex items-start gap-1.5 text-muted-foreground">
                 <MapPin className="mt-0.5 size-3.5 shrink-0" />
-                {ubicacionDePedido(detalle).direccion || "Sin dirección"}
+                {detalle.PedidoModalidad === "retiro"
+                  ? "Retira en el local"
+                  : ubicacionDePedido(detalle).direccion || "Sin dirección"}
               </p>
               {ubicacionDePedido(detalle).referencias ? (
                 <p className="text-muted-foreground">
@@ -315,6 +321,7 @@ function AdminPedidos() {
             {(() => {
               const u = ubicacionDePedido(detalle);
               const embed = mapsEmbedUrl(u);
+              if (detalle.PedidoModalidad === "retiro") return null;
               if (!u.direccion && !tieneCoordenadas(u)) return null;
               return (
                 <div className="flex flex-col gap-2">

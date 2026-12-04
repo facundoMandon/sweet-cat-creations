@@ -184,6 +184,7 @@ function AdminDashboard() {
                                 {cuando(p.PedidoFechaEntrega)}
                               </span>{" "}
                               · {plural((p.renglones ?? []).reduce((n, r) => n + r.Cantidad, 0), "unidad", "unidades")}
+                              {p.PedidoModalidad === "retiro" ? " · retira en el local" : ""}
                             </p>
                           </div>
                           <span className="font-display text-lg font-extrabold">{formatCurrency(p.PedidoMontoTotal)}</span>

@@ -170,9 +170,9 @@ function ClienteForm({
             ? "Sólo números, espacios, + y - (mínimo 6)."
             : null,
       ClienteDireccion: () =>
-        !form.ClienteDireccion.trim()
+        !(form.ClienteDireccion ?? "").trim()
           ? "Ingresá la dirección."
-          : form.ClienteDireccion.trim().length > 250
+          : (form.ClienteDireccion ?? "").trim().length > 250
             ? "Máximo 250 caracteres."
             : null,
     });
@@ -184,7 +184,7 @@ function ClienteForm({
           ClienteNombre: form.ClienteNombre.trim(),
           ClienteApellido: form.ClienteApellido?.trim() ?? "",
           ClienteTelefono: form.ClienteTelefono.trim(),
-          ClienteDireccion: form.ClienteDireccion.trim(),
+          ClienteDireccion: (form.ClienteDireccion ?? "").trim(),
         });
       } else {
         await clientService.create({
@@ -193,7 +193,7 @@ function ClienteForm({
           ClienteEmail: form.ClienteEmail?.trim() ?? "",
           password: form.password ?? "",
           ClienteTelefono: form.ClienteTelefono.trim(),
-          ClienteDireccion: form.ClienteDireccion.trim(),
+          ClienteDireccion: (form.ClienteDireccion ?? "").trim(),
         });
       }
       toast(cliente ? "Cliente actualizado" : "Cliente creado", "success");

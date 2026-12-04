@@ -154,7 +154,7 @@ function AdminCalendario() {
                           }`}
                         >
                           {e.diasAntes ? `${e.diasAntes}d · ` : ""}
-                          {e.titulo.replace("Recordatorio de Envío: ", "")}
+                          {e.titulo.replace(/^Recordatorio de (Envío|Retiro): /, "")}
                         </a>
                       ))}
                     </div>

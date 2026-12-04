@@ -79,7 +79,10 @@ function MisPedidos() {
                       </p>
                       <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                         <CalendarDays className="size-4" />
-                        <span className="first-letter:uppercase">Entrega: {formatDiaLargo(p.PedidoFechaEntrega)}</span>
+                        <span className="first-letter:uppercase">
+                          {p.PedidoModalidad === "retiro" ? "Retirás en el local el" : "Entrega:"}{" "}
+                          {formatDiaLargo(p.PedidoFechaEntrega)}
+                        </span>
                       </p>
                     </div>
                     <Badge variant={tonoEstadoPedido(p.estado?.PedidoEstadoDescripcion)}>

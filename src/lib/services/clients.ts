@@ -8,7 +8,8 @@ export interface ClienteInput {
   ClienteEmail?: string
   password?: string
   ClienteTelefono: string
-  ClienteDireccion: string
+  /** Opcional: si retira en el local no se manda y no se pisa la del perfil. */
+  ClienteDireccion?: string
   /** Punto exacto guardado del perfil (elegido en el mapa). */
   ClienteLat?: number | null
   ClienteLng?: number | null

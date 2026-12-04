@@ -192,6 +192,12 @@ export interface ThemePalette {
   successForeground: ColorValue;
   destructive: ColorValue;
   destructiveForeground: ColorValue;
+  /** Avisos y estados "pendiente" (miel). */
+  warning: ColorValue;
+  warningForeground: ColorValue;
+  /** Información y estados neutros activos (azul). */
+  info: ColorValue;
+  infoForeground: ColorValue;
   border: ColorValue;
   input: ColorValue;
   ring: ColorValue;

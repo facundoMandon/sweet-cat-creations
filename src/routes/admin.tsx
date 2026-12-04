@@ -11,7 +11,7 @@ export const Route = createFileRoute("/admin")({
 function AdminLayout() {
   return (
     <ProtectedRoute requireRole="admin">
-      <div className="flex min-h-screen flex-col bg-muted/40 lg:flex-row">
+      <div className="flex min-h-screen flex-col bg-background lg:flex-row">
         <AdminSidebar />
         <main className="min-w-0 flex-1 p-4 md:p-8">
           <Outlet />

@@ -1,12 +1,21 @@
+import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { Gift, Sparkles, CalendarHeart } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { Producto } from "@/lib/types";
 import { formatCurrency } from "@/lib/format";
 import { cloudinaryUrl } from "@/lib/cloudinary";
+import { estadoProducto } from "@/lib/estados";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { AddToCartModal } from "@/components/store/add-to-cart-modal";
 
-/** Tarjeta de producto kawaii con microinteracciones. */
+/**
+ * Tarjeta de producto: foto grande con un solo badge encima, nombre,
+ * precio (el mayorista se destaca si existe) y un botón + para sumarlo
+ * al carrito sin entrar al detalle.
+ */
 export function ProductCard({
   producto,
   index = 0,
@@ -14,79 +23,83 @@ export function ProductCard({
   producto: Producto;
   index?: number;
 }) {
-  const agotado = producto.ProdEstadoID === 2;
-  const proximamente = producto.ProdEstadoID === 3;
+  const [abierto, setAbierto] = React.useState(false);
+  const sinStock = estadoProducto(producto) === "sinStock";
   const evento = producto.eventos?.[0];
+  const categoria =
+    producto.subcategoria?.SubCatDescripcion ?? producto.categoria?.CatDescripcion;
+
+  // Un solo badge sobre la foto: el estado manda, después combo, después evento.
+  const badge = sinStock ? (
+    <Badge variant="muted">Sin stock</Badge>
+  ) : producto.EsCombo ? (
+    <Badge variant="dark">Combo</Badge>
+  ) : evento ? (
+    <Badge variant="outline">{evento.EventoNombre}</Badge>
+  ) : null;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
+    <motion.article
+      initial={{ opacity: 0, y: 16 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: 0.4, delay: (index % 8) * 0.05 }}
-      className="h-full"
+      transition={{ duration: 0.35, delay: (index % 8) * 0.04 }}
+      className="group flex h-full flex-col overflow-hidden rounded-[22px] bg-card shadow-[0_0_0_1.5px_var(--color-border)] transition-shadow hover:shadow-kawaii-lg"
     >
       <Link
         to="/producto/$id"
         params={{ id: String(producto.ProdID) }}
-        className="group block h-full"
+        className="relative block overflow-hidden bg-accent/50"
       >
-        <motion.div
-          whileHover={{ y: -6 }}
-          transition={{ type: "spring", stiffness: 300, damping: 20 }}
-          className="flex h-full flex-col overflow-hidden rounded-3xl border-2 border-border bg-card shadow-kawaii"
-        >
-          <div className="relative aspect-square overflow-hidden bg-accent/40">
-            <img
-              src={cloudinaryUrl(producto.ProdImgPublicId, producto.ProdImg, "card", "/mascot-cat.png")}
-              alt={producto.ProdNombre}
-              loading="lazy"
-              className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-            />
-            <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
-              {producto.EsCombo ? (
-                <Badge variant="default">
-                  <Gift className="size-3" />
-                  Combo
-                </Badge>
-              ) : null}
-              {evento ? (
-                <Badge variant="secondary">
-                  <CalendarHeart className="size-3" />
-                  {evento.EventoNombre}
-                </Badge>
-              ) : null}
-              {proximamente ? (
-                <Badge variant="warning">
-                  <Sparkles className="size-3" />
-                  Próximamente
-                </Badge>
-              ) : null}
-              {agotado ? <Badge variant="muted">Agotado</Badge> : null}
-            </div>
-          </div>
-          <div className="flex flex-1 flex-col gap-2 p-4">
-            {producto.subcategoria ? (
-              <span className="font-display text-xs font-semibold text-primary">
-                {producto.subcategoria.SubCatDescripcion}
-              </span>
-            ) : null}
-            <h3 className="font-display text-base font-bold leading-tight text-balance">
-              {producto.ProdNombre}
-            </h3>
-            <p className="line-clamp-2 flex-1 text-sm text-muted-foreground">
-              {producto.ProdDescripcion}
-            </p>
-            <div className="mt-1 flex items-end justify-between gap-2">
-              <PrecioProducto producto={producto} />
-              <span className="rounded-full bg-secondary px-3 py-1 font-display text-xs font-bold text-secondary-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                Ver más
-              </span>
-            </div>
-          </div>
-        </motion.div>
+        <img
+          src={cloudinaryUrl(producto.ProdImgPublicId, producto.ProdImg, "card", "/mascot-cat.png")}
+          alt={producto.ProdNombre}
+          loading="lazy"
+          className={cn(
+            "aspect-[4/3.4] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]",
+            sinStock && "opacity-60 grayscale",
+          )}
+        />
+        {badge ? <div className="absolute left-3 top-3">{badge}</div> : null}
       </Link>
-    </motion.div>
+      <div className="flex flex-1 flex-col p-4 pt-3.5">
+        {categoria ? (
+          <span className="text-xs font-extrabold text-primary">{categoria}</span>
+        ) : null}
+        <Link
+          to="/producto/$id"
+          params={{ id: String(producto.ProdID) }}
+          className="mt-0.5 font-display text-lg font-bold leading-tight text-balance hover:text-primary"
+        >
+          {producto.ProdNombre}
+        </Link>
+        <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+          <PrecioProducto producto={producto} apagado={sinStock} />
+          {sinStock ? (
+            <Link
+              to="/producto/$id"
+              params={{ id: String(producto.ProdID) }}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              Ver
+            </Link>
+          ) : (
+            <Button
+              size="icon"
+              aria-label={`Agregar ${producto.ProdNombre} al carrito`}
+              onClick={() => setAbierto(true)}
+            >
+              <Plus />
+            </Button>
+          )}
+        </div>
+      </div>
+      <AddToCartModal
+        producto={producto}
+        open={abierto}
+        onClose={() => setAbierto(false)}
+      />
+    </motion.article>
   );
 }
 
@@ -94,20 +107,30 @@ export function ProductCard({
  * Precio de la tarjeta. Si el producto tiene precio mayorista, ése es el que
  * se destaca y el minorista queda debajo; si no, se muestra el precio único.
  */
-export function PrecioProducto({ producto }: { producto: Producto }) {
+export function PrecioProducto({
+  producto,
+  apagado = false,
+}: {
+  producto: Producto;
+  apagado?: boolean;
+}) {
+  const color = apagado ? "text-muted-foreground" : "text-foreground";
   if (producto.ProdPrecioMayorista == null) {
     return (
-      <span className="font-display text-lg font-extrabold text-success-foreground">
-        {formatCurrency(producto.ProdPrecio)}
-      </span>
+      <div className="flex flex-col leading-tight">
+        <span className={cn("font-display text-2xl font-extrabold", color)}>
+          {formatCurrency(producto.ProdPrecio)}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {apagado ? "Vuelve pronto" : "Precio único"}
+        </span>
+      </div>
     );
   }
   return (
     <div className="flex flex-col leading-tight">
-      <span className="font-display text-[11px] font-bold uppercase tracking-wide text-primary">
-        Mayorista
-      </span>
-      <span className="font-display text-lg font-extrabold text-success-foreground">
+      <span className="text-xs font-extrabold text-secondary-foreground">Por mayor</span>
+      <span className={cn("font-display text-2xl font-extrabold", color)}>
         {formatCurrency(producto.ProdPrecioMayorista)}
       </span>
       <span className="text-xs text-muted-foreground">

@@ -39,6 +39,7 @@ export interface Producto {
   createdAt?: string | undefined
   updatedAt?: string | undefined
   // Relaciones
+  categoria?: Categoria | undefined
   subcategoria?: SubCategoria | undefined
   estado?: ProdEstado | undefined
   eventos?: Evento[] | undefined
@@ -123,6 +124,9 @@ export interface Cliente {
   ClienteNombre: string
   ClienteApellido?: string | null | undefined
   ClienteEmail?: string | null | undefined
+  /** Resumen que manda el listado de clientes (sin pedidos cancelados). */
+  PedidosCantidad?: number
+  PedidosTotal?: number
   ClienteTelefono: string
   ClienteDireccion: string
   ClienteLat?: number | null | undefined

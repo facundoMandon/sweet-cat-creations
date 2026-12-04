@@ -10,6 +10,7 @@ import {
   Usuario,
 } from "../models/index.js";
 import { badRequest, conflict, forbidden, notFound } from "../utils/AppError.js";
+import { diasAnticipacion, fechaMinimaEntrega, hoyEnZona, reglasEntrega, sumarDias } from "../utils/fechas.js";
 import { toJSON } from "../utils/serialize.js";
 import {
   parsePagination,
@@ -24,6 +25,7 @@ import {
   requiredId,
   requiredQuantity,
   optionalCoordinate,
+  campoInvalido,
 } from "../utils/validation.js";
 import {
   pedidoEstadoId,
@@ -48,7 +50,18 @@ const SORTS: Record<string, string | string[]> = {
 };
 
 const includes = () => [
-  { model: Cliente, as: "cliente", include: [{ model: Usuario, as: "usuario" }] },
+  {
+    model: Cliente,
+    as: "cliente",
+    // Nunca el hash de la contraseña ni datos de sesión: sólo lo que se muestra.
+    include: [
+      {
+        model: Usuario,
+        as: "usuario",
+        attributes: ["UsuarioID", "UsuarioNombre", "UsuarioApellido", "UsuarioEmail"],
+      },
+    ],
+  },
   { model: PedidoEstado, as: "estado" },
   {
     model: ProductoPedido,
@@ -56,6 +69,26 @@ const includes = () => [
     include: [{ model: Producto, as: "producto" }],
   },
 ];
+
+/**
+ * Aplana el cliente del pedido como lo usa el frontend (ClienteNombre,
+ * ClienteApellido, ClienteEmail) y saca el usuario anidado.
+ */
+function pedidoPublico(pedido: unknown): Record<string, unknown> {
+  const json = toJSON<Record<string, unknown>>(pedido);
+  const cliente = json["cliente"] as Record<string, unknown> | null | undefined;
+  if (cliente) {
+    const usuario = (cliente["usuario"] ?? {}) as Record<string, unknown>;
+    const { usuario: _omit, ...resto } = cliente;
+    json["cliente"] = {
+      ...resto,
+      ClienteNombre: (usuario["UsuarioNombre"] as string | undefined) ?? "",
+      ClienteApellido: (usuario["UsuarioApellido"] as string | null | undefined) ?? null,
+      ClienteEmail: (usuario["UsuarioEmail"] as string | null | undefined) ?? null,
+    };
+  }
+  return json;
+}
 
 interface RenglonInput {
   ProdID: number;
@@ -121,17 +154,32 @@ function parseUbicacion(
   };
 }
 
-/** La entrega debe ser, como mínimo, mañana. */
-function parseFechaEntrega(value: unknown): Date {
+/**
+ * Valida la fecha de entrega. Un cliente necesita la anticipación configurada
+ * (por defecto, nada para hoy ni para mañana). Un admin puede cargar pedidos
+ * desde hoy, por ejemplo uno tomado por teléfono, pero nunca en el pasado.
+ */
+function parseFechaEntrega(value: unknown, user?: AuthUser): Date {
   const raw = requiredDate(value, "PedidoFechaEntrega");
-  const fecha = new Date(`${raw}T00:00:00Z`);
-  const minima = new Date();
-  minima.setUTCHours(0, 0, 0, 0);
-  minima.setUTCDate(minima.getUTCDate() + 1);
-  if (fecha.getTime() < minima.getTime()) {
-    throw badRequest("La fecha de entrega debe ser al menos el día de mañana");
+  const ymd = raw.slice(0, 10);
+  const esAdmin = user?.rol === "admin";
+  const minima = esAdmin ? hoyEnZona() : fechaMinimaEntrega();
+  if (ymd < minima) {
+    const [a, m, d] = minima.split("-");
+    throw campoInvalido(
+      "PedidoFechaEntrega",
+      esAdmin
+        ? "La fecha de entrega no puede ser anterior a hoy"
+        : `La entrega tiene que ser a partir del ${d}/${m}/${a}: necesitamos ${diasAnticipacion()} días de anticipación`
+    );
   }
-  return fecha;
+  return new Date(`${ymd}T00:00:00Z`);
+}
+
+/** Reglas de entrega para que el front arme el selector de fechas. */
+export function reglasDeEntrega(user: AuthUser | undefined) {
+  const reglas = reglasEntrega();
+  return user?.rol === "admin" ? { ...reglas, fechaMinima: reglas.hoy } : reglas;
 }
 
 async function resolverCliente(
@@ -167,7 +215,7 @@ export async function createPedido(
   user: AuthUser | undefined
 ) {
   const cliente = await resolverCliente(body, user);
-  const fechaEntrega = parseFechaEntrega(body["PedidoFechaEntrega"]);
+  const fechaEntrega = parseFechaEntrega(body["PedidoFechaEntrega"], user);
   const renglones = parseRenglones(body["renglones"] ?? body["items"]);
   const ubicacion = parseUbicacion(body, cliente);
   const inactivoId = await prodEstadoId("Inactivo");
@@ -254,16 +302,54 @@ export async function listPedidos(
     if (clienteId) and.push({ ClienteID: clienteId });
   }
 
-  const { rows, count } = await Pedido.findAndCountAll({
-    where: and.length ? { [Op.and]: and } : {},
-    include: includes(),
-    order: [[column as string, dir]],
+  // Búsqueda: número de pedido, nombre o teléfono del cliente.
+  const q = optionalString(query["q"], "q", 100)?.trim();
+  if (q) {
+    const or: WhereOptions[] = [
+      { "$cliente.ClienteTelefono$": { [Op.iLike]: `%${q}%` } },
+      { "$cliente.usuario.UsuarioNombre$": { [Op.iLike]: `%${q}%` } },
+      { "$cliente.usuario.UsuarioApellido$": { [Op.iLike]: `%${q}%` } },
+    ];
+    const numero = q.replace(/^#/, "");
+    if (/^\d{1,9}$/.test(numero)) or.push({ PedidoID: Number(numero) });
+    and.push({ [Op.or]: or });
+  }
+
+  const where = and.length ? { [Op.and]: and } : {};
+  const orden: [string, string][] = [
+    [column as string, dir],
+    ["PedidoID", dir],
+  ];
+
+  // Paso 1: los IDs de la página, sólo con joins 1 a 1. Si se incluyeran los
+  // renglones, el LIMIT contaría renglones y las páginas saldrían cortas.
+  const { rows: ids, count } = await Pedido.findAndCountAll({
+    attributes: ["PedidoID"],
+    where,
+    include: [
+      {
+        model: Cliente,
+        as: "cliente",
+        attributes: [],
+        include: [{ model: Usuario, as: "usuario", attributes: [] }],
+      },
+    ],
+    order: orden,
     limit: page.limit,
     offset: page.offset,
-    distinct: true,
     subQuery: false,
+    distinct: true,
+    col: "PedidoID",
   });
-  return paginated(toJSON<unknown[]>(rows), count, page);
+  if (!ids.length) return paginated([], count, page);
+
+  // Paso 2: los pedidos completos de esa página.
+  const rows = await Pedido.findAll({
+    where: { PedidoID: ids.map((r) => r.PedidoID) },
+    include: includes(),
+    order: orden,
+  });
+  return paginated(rows.map(pedidoPublico), count, page);
 }
 
 export async function getPedido(id: number, user: AuthUser | undefined) {
@@ -273,7 +359,7 @@ export async function getPedido(id: number, user: AuthUser | undefined) {
     include: [{ model: Usuario, as: "usuario" }],
   });
   if (cliente) assertOwnership(user, cliente);
-  return toJSON(pedido);
+  return pedidoPublico(pedido);
 }
 
 /** Cambio de estado validando las transiciones permitidas. */
@@ -349,7 +435,7 @@ export async function reprogramarPedido(
   if (actual !== "Pendiente") {
     throw conflict("Sólo se pueden reprogramar pedidos pendientes");
   }
-  const fecha = parseFechaEntrega(body["PedidoFechaEntrega"]);
+  const fecha = parseFechaEntrega(body["PedidoFechaEntrega"], user);
   await pedido.update({ PedidoFechaEntrega: fecha });
 
   const cliente = await Cliente.findByPk(pedido.ClienteID);
@@ -382,7 +468,7 @@ export async function updatePedido(
 
   const fechaEntrega =
     body["PedidoFechaEntrega"] !== undefined
-      ? parseFechaEntrega(body["PedidoFechaEntrega"])
+      ? parseFechaEntrega(body["PedidoFechaEntrega"], user)
       : pedido.PedidoFechaEntrega;
 
   const tieneUbicacion =
@@ -481,6 +567,7 @@ export async function resumenPedidos() {
   const estados = await PedidoEstado.findAll();
   const conteos = await Promise.all(
     estados.map(async (e) => ({
+      estadoId: e.PedidoEstadoID,
       estado: e.PedidoEstadoDescripcion,
       cantidad: await Pedido.count({ where: { PedidoEstadoID: e.PedidoEstadoID } }),
     }))
@@ -488,11 +575,47 @@ export async function resumenPedidos() {
   const productosActivos = await Producto.count({
     where: { ProdEstadoID: { [Op.ne]: await prodEstadoId("Inactivo") } },
   });
+
+  // Mes en curso y mañana, en la hora del negocio.
+  const hoy = hoyEnZona();
+  const desdeMes = `${hoy.slice(0, 7)}-01`;
+  const [anio, mes] = hoy.split("-").map(Number) as [number, number];
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  const hastaMes = `${hoy.slice(0, 7)}-${String(ultimo).padStart(2, "0")}`;
+  const cancelado = await pedidoEstadoId("Cancelado");
+  const pendiente = await pedidoEstadoId("Pendiente");
+  const delMes = {
+    PedidoFechaEntrega: {
+      [Op.gte]: new Date(`${desdeMes}T00:00:00Z`),
+      [Op.lte]: new Date(`${hastaMes}T23:59:59Z`),
+    },
+    PedidoEstadoID: { [Op.ne]: cancelado },
+  };
+  const manana = sumarDias(hoy, 1);
+
   return toJSON({
     pedidosPorEstado: conteos,
     clientes: await Cliente.count(),
     productosActivos,
     estadosProducto: await ProdEstado.count(),
+    mes: {
+      desde: desdeMes,
+      hasta: hastaMes,
+      pedidos: await Pedido.count({ where: delMes }),
+      ingresos: Number((await Pedido.sum("PedidoMontoTotal", { where: delMes })) ?? 0),
+    },
+    manana: {
+      fecha: manana,
+      entregas: await Pedido.count({
+        where: {
+          PedidoEstadoID: pendiente,
+          PedidoFechaEntrega: {
+            [Op.gte]: new Date(`${manana}T00:00:00Z`),
+            [Op.lte]: new Date(`${manana}T23:59:59Z`),
+          },
+        },
+      }),
+    },
   });
 }
 // ---------------------------------------------------------------------------

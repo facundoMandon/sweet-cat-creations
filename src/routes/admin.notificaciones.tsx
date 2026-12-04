@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import * as React from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { notificationService } from "@/lib/services/clients";
 import type { Notificacion } from "@/lib/types";
@@ -18,9 +19,20 @@ const variantes: Record<string, "success" | "warning" | "danger"> = {
 };
 
 function AdminNotificaciones() {
+  const [page, setPage] = React.useState(1);
+  const [busqueda, setBusqueda] = React.useState("");
+  // El servidor filtra por número de pedido o por estado (enviado, pendiente, fallido).
+  const numero = busqueda.replace(/^#/, "");
+  const params = {
+    page,
+    pageSize: 10,
+    pedidoId: /^\d+$/.test(numero) ? numero : undefined,
+    estado: busqueda && !/^\d+$/.test(numero) ? busqueda.toLowerCase() : undefined,
+  };
   const { data, isLoading } = useQuery({
-    queryKey: ["notificaciones"],
-    queryFn: notificationService.list,
+    queryKey: ["notificaciones", params],
+    queryFn: () => notificationService.page(params),
+    placeholderData: keepPreviousData,
   });
 
   const columns: Column<Notificacion>[] = [
@@ -56,15 +68,22 @@ function AdminNotificaciones() {
 
   return (
     <DataTable
-      title="Notificaciones"
-      description="Avisos generados por los pedidos."
-      rows={data ?? []}
+      title="Avisos enviados"
+      description="Mails generados por los pedidos. Buscá por número de pedido o por estado (enviado, pendiente, fallido)."
+      rows={data?.items ?? []}
+      itemName="avisos"
+      pagination={
+        data
+          ? { page: data.page, totalPages: data.totalPages, total: data.total, pageSize: data.pageSize, onChange: setPage }
+          : undefined
+      }
+      onSearch={(q) => {
+        setBusqueda(q);
+        setPage(1);
+      }}
       columns={columns}
       loading={isLoading}
       getRowId={(n) => n.NotifID}
-      searchFn={(n, q) =>
-        n.NotiEstado.includes(q) || String(n.PedidoID).includes(q)
-      }
     />
   );
 }

@@ -50,3 +50,7 @@ export const resumenPedidos = asyncHandler(async (_req: Request, res: Response) 
 export const produccion = asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await service.produccion(req.query as Record<string, unknown>) });
 });
+
+export const reglasEntrega = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: service.reglasDeEntrega(req.user) });
+});

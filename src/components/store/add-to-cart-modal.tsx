@@ -51,11 +51,11 @@ export function AddToCartModal({
         />
         <div className="min-w-0">
           <h3 className="font-display font-bold">{producto.ProdNombre}</h3>
-          <p className="font-display text-lg font-extrabold text-primary">
+          <p className="font-display text-lg font-extrabold">
             {formatCurrency(producto.ProdPrecio)}
           </p>
           {producto.EsCombo ? (
-            <Badge variant="default" className="mt-1">
+            <Badge variant="dark" className="mt-1">
               <Gift className="size-3" />
               Combo
             </Badge>
@@ -98,14 +98,14 @@ export function AddToCartModal({
           <Textarea
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
-            placeholder="Ej: Feliz cumple Mica, con chocolate blanco 🤍"
+            placeholder="Ej: Feliz cumple Mica, con chocolate blanco"
             maxLength={200}
           />
         </Field>
 
         <div className="flex items-center justify-between rounded-2xl bg-muted px-4 py-3">
           <span className="font-display text-sm font-semibold">Subtotal</span>
-          <span className="font-display text-lg font-extrabold text-success-foreground">
+          <span className="font-display text-xl font-extrabold">
             {formatCurrency(producto.ProdPrecio * cantidad)}
           </span>
         </div>

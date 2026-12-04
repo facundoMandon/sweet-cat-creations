@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChefHat, Printer } from "lucide-react";
+import { Check, ChefHat, Printer } from "lucide-react";
 import { orderService } from "@/lib/services/orders";
 import type { ProduccionProducto } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
@@ -56,15 +56,21 @@ export function ListaProduccion() {
     <Card className="print:shadow-none">
       <CardContent className="flex flex-col gap-4 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 font-display text-lg font-bold">
-            <ChefHat className="size-5" /> Lista de producción
-          </h2>
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-xl font-bold">
+              <ChefHat className="size-5" /> Qué hay que hacer
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Suma los pedidos pendientes. Tildá lo que ya está listo.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             {RANGOS.map((x) => (
               <Button
                 key={x.id}
                 size="sm"
-                variant={rango === x.id ? "default" : "outline"}
+                variant={rango === x.id ? "dark" : "outline"}
+                aria-pressed={rango === x.id}
                 onClick={() => setRango(x.id)}
               >
                 {x.label}
@@ -87,7 +93,7 @@ export function ListaProduccion() {
           <p className="text-sm font-semibold text-destructive">No se pudo cargar la lista.</p>
         ) : !data || data.dias.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No hay pedidos pendientes para producir en este período. 🐾
+            No hay pedidos pendientes para producir en este período.
           </p>
         ) : (
           <>
@@ -97,6 +103,7 @@ export function ListaProduccion() {
             {data.dias.map((d) => (
               <TablaProductos
                 key={d.fecha}
+                fecha={d.fecha}
                 titulo={`${nombreDia(d.fecha)} · ${d.pedidos} ${d.pedidos === 1 ? "pedido" : "pedidos"}`}
                 productos={d.productos}
               />
@@ -108,41 +115,92 @@ export function ListaProduccion() {
   );
 }
 
+/** Lo tildado se guarda por día en este navegador (no toca el pedido). */
+function useListos(fecha: string | undefined) {
+  const clave = fecha ? `bc-produccion-${fecha}` : null;
+  const [listos, setListos] = React.useState<number[]>([]);
+  React.useEffect(() => {
+    if (!clave) return;
+    try {
+      setListos(JSON.parse(localStorage.getItem(clave) ?? "[]") as number[]);
+    } catch {
+      setListos([]);
+    }
+  }, [clave]);
+  const alternar = (id: number) => {
+    if (!clave) return;
+    setListos((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      localStorage.setItem(clave, JSON.stringify(next));
+      return next;
+    });
+  };
+  return { listos, alternar };
+}
+
 function TablaProductos({
   titulo,
   productos,
   destacado = false,
+  fecha,
 }: {
   titulo: string;
   productos: ProduccionProducto[];
   destacado?: boolean;
+  fecha?: string;
 }) {
+  const { listos, alternar } = useListos(destacado ? undefined : fecha);
+  const hechos = productos.filter((p) => listos.includes(p.ProdID)).length;
   return (
     <div
-      className={`rounded-2xl border-2 p-3 ${destacado ? "border-primary/40 bg-accent/40" : "border-border"}`}
+      className={`rounded-2xl p-4 ${destacado ? "bg-secondary" : "shadow-[inset_0_0_0_1.5px_var(--color-border)]"}`}
     >
-      <p className="mb-2 font-display text-sm font-bold capitalize">{titulo}</p>
-      <ul className="flex flex-col gap-1.5">
-        {productos.map((p) => (
-          <li key={p.ProdID} className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="flex items-center gap-2 font-semibold">
-                {p.ProdNombre}
-                {p.EsCombo ? <Badge variant="secondary">Combo</Badge> : null}
-              </span>
-              <span className="font-display text-base font-extrabold">x{p.cantidad}</span>
-            </div>
-            {!destacado && p.personalizados.length ? (
-              <ul className="ml-3 flex flex-col gap-0.5 text-xs text-muted-foreground">
-                {p.personalizados.map((t, i) => (
-                  <li key={i}>
-                    Pedido #{t.pedidoId} (x{t.cantidad}): “{t.texto}”
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </li>
-        ))}
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <p className="font-display text-base font-bold first-letter:uppercase">{titulo}</p>
+        {!destacado ? (
+          <span className={`text-xs font-extrabold ${hechos === productos.length ? "text-success" : "text-muted-foreground"}`}>
+            {hechos} de {productos.length} listos
+          </span>
+        ) : null}
+      </div>
+      <ul className="flex flex-col">
+        {productos.map((p) => {
+          const listo = listos.includes(p.ProdID);
+          return (
+            <li key={p.ProdID} className="flex items-start gap-3 border-t border-border/60 py-2 first:border-t-0">
+              {!destacado ? (
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={listo}
+                  aria-label={`${p.ProdNombre} listo`}
+                  onClick={() => alternar(p.ProdID)}
+                  className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-md transition ${
+                    listo ? "bg-success text-white" : "shadow-[inset_0_0_0_1.5px_var(--color-input)] hover:shadow-[inset_0_0_0_1.5px_var(--color-foreground)]"
+                  }`}
+                >
+                  {listo ? <Check className="size-3.5" /> : null}
+                </button>
+              ) : null}
+              <div className={`min-w-0 flex-1 ${listo ? "text-muted-foreground line-through" : ""}`}>
+                <span className="flex items-center gap-2 text-sm font-bold">
+                  {p.ProdNombre}
+                  {p.EsCombo ? <Badge variant="dark">Combo</Badge> : null}
+                </span>
+                {!destacado && p.personalizados.length ? (
+                  <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                    {p.personalizados.map((t, i) => (
+                      <li key={i}>
+                        Pedido #{t.pedidoId} (x{t.cantidad}): “{t.texto}”
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+              <span className="font-display text-lg font-extrabold">×{p.cantidad}</span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

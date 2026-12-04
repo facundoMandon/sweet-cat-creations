@@ -1,15 +1,18 @@
 import * as React from "react";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { CheckCircle2, PartyPopper } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, CheckCircle2, MapPin, MessageCircle } from "lucide-react";
 import { useCart } from "@/context/cart-context";
 import { useAuth } from "@/context/auth-context";
 import { orderService } from "@/lib/services/orders";
 import { clientService } from "@/lib/services/clients";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatDiaLargo, plural, toYmd } from "@/lib/format";
+import { cloudinaryUrl } from "@/lib/cloudinary";
 import { buildOrderMessage, whatsappUrl } from "@/lib/whatsapp";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { PasosPedido } from "@/components/store/pasos-pedido";
+import { SelectorFechaEntrega } from "@/components/store/selector-fecha-entrega";
 import { Field, InlineAlert, Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { useFormErrors, reglas } from "@/hooks/use-form-errors";
@@ -25,7 +28,41 @@ const LocationPicker = React.lazy(
 
 function MapaSkeleton() {
   return (
-    <div className="h-72 w-full animate-pulse rounded-2xl border-2 border-border bg-muted" />
+    <div className="h-72 w-full animate-pulse rounded-2xl border-[1.5px] border-border bg-muted" />
+  );
+}
+
+/** Anticipación por defecto si el servidor no responde (la valida igual al guardar). */
+const DIAS_ANTICIPACION_DEFECTO = 2;
+
+function reglasLocales() {
+  const hoy = new Date();
+  const min = new Date(hoy);
+  min.setDate(min.getDate() + DIAS_ANTICIPACION_DEFECTO);
+  return {
+    diasAnticipacion: DIAS_ANTICIPACION_DEFECTO,
+    hoy: toYmd(hoy),
+    fechaMinima: toYmd(min),
+  };
+}
+
+function Panel({
+  titulo,
+  children,
+  extra,
+}: {
+  titulo: string;
+  children: React.ReactNode;
+  extra?: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-4 rounded-[24px] bg-card p-5 shadow-[0_0_0_1.5px_var(--color-border)] sm:p-7">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-display text-xl font-bold">{titulo}</h2>
+        {extra}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -82,12 +119,25 @@ function CheckoutPage() {
     if (usuario?.telefono) setTelefono((t) => t || usuario.telefono || "");
   }, [usuario]);
 
-  const { formRef, errors, validate, handleError, props } = useFormErrors();
-  const manana = React.useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  }, []);
+  const { formRef, errors, validate, handleError, props, clear: limpiarError } = useFormErrors();
+
+  // Regla de anticipación del servidor (2 días por defecto: nada para hoy ni mañana).
+  const { data: reglasServidor } = useQuery({
+    queryKey: ["reglasEntrega", usuario?.rol ?? "visitante"],
+    queryFn: orderService.reglas,
+    enabled: isAuthenticated,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const reglasEntrega = reglasServidor ?? reglasLocales();
+  const elegirFecha = React.useCallback(
+    (ymd: string) => {
+      setFecha(ymd);
+      limpiarError("PedidoFechaEntrega");
+    },
+    [limpiarError],
+  );
+  const unidades = items.reduce((n, it) => n + it.cantidad, 0);
 
   const confirmar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,9 +154,9 @@ function CheckoutPage() {
         reglas.requerido(direccionEnvio, "Elegí o escribí la dirección de entrega."),
       PedidoFechaEntrega: () =>
         !fecha
-          ? "Elegí la fecha de entrega."
-          : fecha < manana
-            ? "La entrega tiene que ser a partir de mañana."
+          ? "Elegí el día de entrega."
+          : fecha < reglasEntrega.fechaMinima
+            ? `La entrega tiene que ser a partir del ${formatDiaLargo(reglasEntrega.fechaMinima)}.`
             : null,
     });
     if (!ok) return;
@@ -204,37 +254,43 @@ function CheckoutPage() {
 
   if (pedidoId) {
     return (
-      <div className="mx-auto max-w-lg px-4 py-20 text-center">
+      <div className="mx-auto flex max-w-lg flex-col items-center px-4 py-16 text-center">
+        <PasosPedido actual={3} />
         <motion.div
-          initial={{ scale: 0.7, opacity: 0 }}
+          initial={{ scale: 0.85, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 200, damping: 15 }}
-          className="flex flex-col items-center gap-4"
+          transition={{ type: "spring", stiffness: 200, damping: 18 }}
+          className="mt-10 flex flex-col items-center gap-4"
         >
-          <span className="grid size-20 place-items-center rounded-full bg-success/20 text-success-foreground">
+          <span className="grid size-20 place-items-center rounded-full bg-success/15 text-success">
             <CheckCircle2 className="size-10" />
           </span>
           <h1 className="font-display text-3xl font-extrabold">
-            ¡Pedido #{pedidoId} confirmado!
+            ¡Pedido #{pedidoId} guardado!
           </h1>
           <p className="text-muted-foreground">
-            Te enviamos el detalle por WhatsApp para coordinar la entrega.
-            ¡Gracias por elegir {brand.name}!{" "}
-            <PartyPopper className="inline size-4" />
+            Se abrió WhatsApp con el detalle. Si no lo ves, tocá el botón para
+            enviarlo y coordinamos la seña y el horario. ¡Gracias por elegir{" "}
+            {brand.name}!
           </p>
           {waLink ? (
-            <a href={waLink} target="_blank" rel="noopener noreferrer">
-              <Button size="lg">Enviar pedido por WhatsApp</Button>
+            <a
+              href={waLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "success", size: "lg" })}
+            >
+              <MessageCircle /> Enviar pedido por WhatsApp
             </a>
           ) : null}
           <div className="flex flex-wrap justify-center gap-3">
             {isAuthenticated ? (
-              <Link to="/pedidos">
-                <Button>Ver mis pedidos</Button>
+              <Link to="/pedidos" className={buttonVariants({ variant: "outline" })}>
+                Ver mis pedidos
               </Link>
             ) : null}
-            <Link to="/catalogo" search={{}}>
-              <Button variant="secondary">Seguir comprando</Button>
+            <Link to="/catalogo" search={{}} className={buttonVariants({ variant: "ghost" })}>
+              Seguir comprando
             </Link>
           </div>
         </motion.div>
@@ -258,68 +314,82 @@ function CheckoutPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8">
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 md:py-10">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <PasosPedido actual={2} />
+        <Link
+          to="/carrito"
+          className="inline-flex items-center gap-1.5 text-sm font-extrabold text-muted-foreground hover:text-primary"
+        >
+          <ArrowLeft className="size-4" /> Volver al carrito
+        </Link>
+      </div>
       <h1 className="mb-6 font-display text-3xl font-extrabold md:text-4xl">
-        Finalizar compra
+        Entrega
       </h1>
 
-      <form ref={formRef} onSubmit={confirmar} noValidate className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <Card>
-          <CardContent className="flex flex-col gap-4 p-6">
-            <h2 className="font-display text-lg font-bold">Datos de entrega</h2>
-            <Field label="Nombre y apellido" htmlFor="nombre" required error={errors["nombre"]}>
-              <Input
-                {...props("nombre")}
-                id="nombre"
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
-                placeholder="Sofía Pérez"
+      <form
+        ref={formRef}
+        onSubmit={confirmar}
+        noValidate
+        className="grid items-start gap-6 lg:grid-cols-[1fr_360px]"
+      >
+        <div className="flex flex-col gap-6">
+          <Panel titulo="¿Cuándo lo entregamos?">
+            <div {...props("PedidoFechaEntrega")} tabIndex={-1} className="outline-none">
+              <SelectorFechaEntrega
+                value={fecha}
+                onChange={elegirFecha}
+                fechaMinima={reglasEntrega.fechaMinima}
+                hoy={reglasEntrega.hoy}
+                invalid={Boolean(errors["PedidoFechaEntrega"])}
+                describedBy="fecha-ayuda"
               />
-            </Field>
-            <Field label="Teléfono" htmlFor="tel" required error={errors["telefono"]}>
-              <Input
-                {...props("telefono")}
-                id="tel"
-                value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
-                placeholder="11 5555 5555"
-              />
-            </Field>
+            </div>
+            {errors["PedidoFechaEntrega"] ? (
+              <p role="alert" className="text-sm font-bold text-destructive">
+                {errors["PedidoFechaEntrega"]}
+              </p>
+            ) : null}
+            <p id="fecha-ayuda" className="text-sm text-muted-foreground">
+              {reglasEntrega.diasAnticipacion > 0 ? (
+                <>
+                  Pedimos {plural(reglasEntrega.diasAnticipacion, "día", "días")} de
+                  anticipación para prepararlo con tiempo: la primera fecha
+                  disponible es el{" "}
+                  <strong className="text-foreground">
+                    {formatDiaLargo(reglasEntrega.fechaMinima)}
+                  </strong>
+                  .
+                </>
+              ) : (
+                "Como administrador podés cargar entregas desde hoy."
+              )}{" "}
+              El horario lo coordinamos por WhatsApp.
+            </p>
+          </Panel>
+
+          <Panel titulo="¿Dónde?">
             <div
               {...props("direccion")}
               tabIndex={-1}
-              className={`flex flex-col gap-3 rounded-2xl outline-none ${errors["direccion"] ? "ring-2 ring-destructive/40 p-2" : ""}`}
+              className={`flex flex-col gap-3 rounded-2xl outline-none ${errors["direccion"] ? "p-2 ring-2 ring-destructive/40" : ""}`}
             >
-              <p className="font-display text-sm font-bold">
-                Dirección de envío<span className="ml-0.5 text-destructive">*</span>
-              </p>
               {direccionGuardada ? (
-                <>
-                  <label className="flex cursor-pointer items-start gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name="dirModo"
-                      className="mt-1"
-                      checked={usarGuardada}
-                      onChange={() => setUsarGuardada(true)}
-                    />
-                    <span>
-                      Usar mi dirección guardada
-                      <span className="block text-muted-foreground">
-                        {direccionGuardada}
-                      </span>
-                    </span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name="dirModo"
-                      checked={!usarGuardada}
-                      onChange={() => setUsarGuardada(false)}
-                    />
-                    <span>Elegir otra ubicación en el mapa</span>
-                  </label>
-                </>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <OpcionDireccion
+                    activo={usarGuardada}
+                    onClick={() => setUsarGuardada(true)}
+                    titulo="Mi dirección guardada"
+                    detalle={direccionGuardada}
+                  />
+                  <OpcionDireccion
+                    activo={!usarGuardada}
+                    onClick={() => setUsarGuardada(false)}
+                    titulo="Otra ubicación"
+                    detalle="La marcás en el mapa"
+                  />
+                </div>
               ) : null}
               {!direccionGuardada || !usarGuardada ? (
                 <ClientOnly fallback={<MapaSkeleton />}>
@@ -329,65 +399,129 @@ function CheckoutPage() {
                 </ClientOnly>
               ) : null}
               {errors["direccion"] ? (
-                <p role="alert" className="text-xs font-semibold text-destructive">
+                <p role="alert" className="text-sm font-bold text-destructive">
                   {errors["direccion"]}
                 </p>
               ) : null}
             </div>
-            <Field
-              label="Fecha de entrega"
-              htmlFor="fecha"
-              required
-              error={errors["PedidoFechaEntrega"]}
-              hint="La entrega puede ser a partir de mañana."
-            >
-              <Input
-                {...props("PedidoFechaEntrega")}
-                id="fecha"
-                type="date"
-                min={manana}
-                value={fecha}
-                onChange={(e) => setFecha(e.target.value)}
-              />
-            </Field>
-            {error ? <InlineAlert variant="danger">{error}</InlineAlert> : null}
-          </CardContent>
-        </Card>
+          </Panel>
 
-        <Card className="h-fit lg:sticky lg:top-24">
-          <CardContent className="flex flex-col gap-4 p-6">
-            <h2 className="font-display text-lg font-bold">Tu pedido</h2>
-            <ul className="flex flex-col gap-2 text-sm">
-              {items.map((it) => (
-                <li key={it.lineId} className="flex justify-between gap-3">
-                  <span className="min-w-0 truncate">
-                    {it.cantidad}× {it.producto.ProdNombre}
-                  </span>
-                  <span className="font-semibold">
-                    {formatCurrency(it.producto.ProdPrecio * it.cantidad)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="flex justify-between border-t-2 border-dashed border-border pt-4">
-              <span className="font-display font-bold">Total</span>
-              <span className="font-display text-xl font-extrabold text-success-foreground">
-                {formatCurrency(total)}
-              </span>
+          <Panel titulo="Tus datos">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Nombre y apellido" htmlFor="nombre" required error={errors["nombre"]}>
+                <Input
+                  {...props("nombre")}
+                  id="nombre"
+                  autoComplete="name"
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
+                  placeholder="Sofía Pérez"
+                />
+              </Field>
+              <Field label="Teléfono" htmlFor="tel" required error={errors["telefono"]}>
+                <Input
+                  {...props("telefono")}
+                  id="tel"
+                  type="tel"
+                  autoComplete="tel"
+                  value={telefono}
+                  onChange={(e) => setTelefono(e.target.value)}
+                  placeholder="341 555 5555"
+                />
+              </Field>
             </div>
-            <Button type="submit" size="lg" disabled={enviando}>
-              {enviando ? "Confirmando..." : "Confirmar pedido"}
-            </Button>
-            <button
-              type="button"
-              onClick={() => navigate({ to: "/carrito" })}
-              className="font-display text-sm font-bold text-muted-foreground hover:text-primary"
-            >
-              Volver al carrito
-            </button>
-          </CardContent>
-        </Card>
+            {error ? <InlineAlert variant="danger">{error}</InlineAlert> : null}
+          </Panel>
+        </div>
+
+        <aside className="flex flex-col gap-4 rounded-[24px] bg-card p-5 shadow-[0_0_0_1.5px_var(--color-border)] sm:p-6 lg:sticky lg:top-24">
+          <h2 className="font-display text-xl font-bold">Resumen</h2>
+          <ul className="flex flex-col gap-3">
+            {items.map((it) => (
+              <li key={it.lineId} className="flex items-center gap-3 text-sm">
+                <img
+                  src={cloudinaryUrl(it.producto.ProdImgPublicId, it.producto.ProdImg, "thumb", "/mascot-cat.png")}
+                  alt=""
+                  className="size-11 shrink-0 rounded-xl object-cover"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{it.producto.ProdNombre}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {it.cantidad} × {formatCurrency(it.producto.ProdPrecio)}
+                  </span>
+                </span>
+                <span className="font-extrabold">
+                  {formatCurrency(it.producto.ProdPrecio * it.cantidad)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <dl className="flex flex-col gap-2 border-t border-dashed border-border pt-4 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">
+                {plural(items.length, "producto", "productos")} ·{" "}
+                {plural(unidades, "unidad", "unidades")}
+              </dt>
+              <dd className="font-bold">{formatCurrency(total)}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Entrega</dt>
+              <dd className={`text-right font-bold first-letter:uppercase ${fecha ? "" : "text-muted-foreground"}`}>
+                {fecha ? formatDiaLargo(fecha) : "Elegí un día"}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Envío</dt>
+              <dd className="font-bold">A coordinar</dd>
+            </div>
+          </dl>
+          <div className="flex items-baseline justify-between border-t border-border pt-4">
+            <span className="font-display text-lg font-bold">Total estimado</span>
+            <span className="font-display text-2xl font-extrabold">{formatCurrency(total)}</span>
+          </div>
+          <Button type="submit" variant="success" size="lg" disabled={enviando} className="w-full">
+            <MessageCircle />
+            {enviando ? "Guardando pedido..." : "Confirmar y enviar por WhatsApp"}
+          </Button>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            No pagás nada ahora. Guardamos tu pedido, se abre WhatsApp con el
+            detalle y ahí coordinamos la seña. Te recordamos la entrega una
+            semana y un día antes.
+          </p>
+        </aside>
       </form>
     </div>
+  );
+}
+
+function OpcionDireccion({
+  activo,
+  onClick,
+  titulo,
+  detalle,
+}: {
+  activo: boolean;
+  onClick: () => void;
+  titulo: string;
+  detalle: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={activo}
+      onClick={onClick}
+      className={`flex items-start gap-3 rounded-2xl p-4 text-left transition ${
+        activo
+          ? "bg-secondary shadow-[inset_0_0_0_2px_var(--color-foreground)]"
+          : "bg-card shadow-[inset_0_0_0_1.5px_var(--color-input)] hover:shadow-[inset_0_0_0_1.5px_var(--color-foreground)]"
+      }`}
+    >
+      <MapPin className={`mt-0.5 size-4 shrink-0 ${activo ? "text-primary" : "text-muted-foreground"}`} />
+      <span className="min-w-0">
+        <span className="block text-sm font-extrabold">{titulo}</span>
+        <span className="block truncate text-sm text-muted-foreground">{detalle}</span>
+      </span>
+    </button>
   );
 }

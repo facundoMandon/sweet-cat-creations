@@ -34,8 +34,8 @@ export function StoreNavbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b-2 border-border/60 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
+    <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
+      <div className="mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-3 px-4">
         <Link to="/" className="flex shrink-0 items-center gap-2">
           <motion.img
             whileHover={{ rotate: [0, -12, 10, 0] }}
@@ -66,10 +66,10 @@ export function StoreNavbar() {
               key={l.to}
               to={l.to}
               className={cn(
-                "rounded-full px-4 py-2 font-display text-sm font-semibold transition-colors",
+                "rounded-full px-4 py-2 text-[15px] font-extrabold transition-colors",
                 pathname === l.to
-                  ? "bg-secondary text-secondary-foreground"
-                  : "text-foreground/70 hover:bg-accent hover:text-accent-foreground",
+                  ? "bg-foreground text-background"
+                  : "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
               )}
             >
               {l.label}
@@ -104,8 +104,16 @@ export function StoreNavbar() {
                   </Button>
                 </Link>
               ) : null}
-              <span className="hidden max-w-28 truncate font-display text-sm font-semibold lg:inline">
-                Hola, {usuario?.nombre.split(" ")[0]}
+              <span className="flex items-center gap-2 text-[15px] font-extrabold">
+                <span
+                  aria-hidden="true"
+                  className="grid size-9 place-items-center rounded-full bg-secondary text-secondary-foreground"
+                >
+                  {(usuario?.nombre ?? "?").charAt(0).toUpperCase()}
+                </span>
+                <span className="hidden max-w-28 truncate lg:inline">
+                  {usuario?.nombre.split(" ")[0]}
+                </span>
               </span>
               <Button
                 variant="ghost"
@@ -159,9 +167,9 @@ export function StoreNavbar() {
                 to={l.to}
                 onClick={() => setMenuOpen(false)}
                 className={cn(
-                  "rounded-2xl px-4 py-2.5 font-display font-semibold",
+                  "rounded-2xl px-4 py-2.5 font-extrabold",
                   pathname === l.to
-                    ? "bg-secondary text-secondary-foreground"
+                    ? "bg-foreground text-background"
                     : "text-foreground/80",
                 )}
               >

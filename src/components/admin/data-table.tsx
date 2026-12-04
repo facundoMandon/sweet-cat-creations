@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { CatLoader, EmptyState } from "@/components/cat-loader";
 import { useToast } from "@/components/ui/toast";
+import { Paginador } from "@/components/ui/paginador";
+import { useDebounced } from "@/hooks/use-debounced";
 import { parseApiError } from "@/lib/errors";
 
 export interface Column<T> {
@@ -33,6 +35,14 @@ export function DataTable<T>({
   onDelete,
   renderForm,
   createLabel = "Nuevo",
+  toolbar,
+  headerActions,
+  canDelete,
+  pagination,
+  onSearch,
+  pageSize = 10,
+  itemName,
+  emptyText = "Todavía no hay datos para mostrar acá.",
 }: {
   title: string;
   description?: string;
@@ -49,6 +59,29 @@ export function DataTable<T>({
     close: () => void;
   }) => React.ReactNode;
   createLabel?: string;
+  /** Filtros extra (por ejemplo, pestañas de estado) al lado del buscador. */
+  toolbar?: React.ReactNode;
+  /**
+   * Paginado del servidor: `rows` ya es la página actual. Sin esto, la tabla
+   * pagina sola de a `pageSize` filas.
+   */
+  pagination?: {
+    page: number;
+    totalPages: number;
+    total: number;
+    pageSize: number;
+    onChange: (page: number) => void;
+  } | undefined;
+  /** Búsqueda del lado del servidor (se llama 300 ms después de dejar de tipear). */
+  onSearch?: ((query: string) => void) | undefined;
+  pageSize?: number | undefined;
+  /** "pedidos", "productos"… para el texto del paginado. */
+  itemName?: string | undefined;
+  /** Si se pasa, sólo muestra el botón de borrar en las filas que lo permiten. */
+  canDelete?: (row: T) => boolean;
+  /** Botones extra del encabezado, a la izquierda del botón de alta. */
+  headerActions?: React.ReactNode;
+  emptyText?: string;
 }) {
   const { toast } = useToast();
   const [query, setQuery] = React.useState("");
@@ -56,7 +89,39 @@ export function DataTable<T>({
   const [editing, setEditing] = React.useState<T | null>(null);
   const [deleting, setDeleting] = React.useState<T | null>(null);
 
-  const filtered = query && searchFn ? rows.filter((r) => searchFn(r, query.toLowerCase())) : rows;
+  const filtered =
+    query && searchFn && !onSearch ? rows.filter((r) => searchFn(r, query.toLowerCase())) : rows;
+
+  // Búsqueda en el servidor, con un respiro mientras se tipea.
+  const buscado = useDebounced(query, 300);
+  const onSearchRef = React.useRef(onSearch);
+  onSearchRef.current = onSearch;
+  const primera = React.useRef(true);
+  React.useEffect(() => {
+    if (primera.current) {
+      primera.current = false;
+      return;
+    }
+    onSearchRef.current?.(buscado.trim());
+  }, [buscado]);
+
+  // Paginado local cuando el servidor no pagina.
+  const [paginaLocal, setPaginaLocal] = React.useState(1);
+  const totalLocal = Math.max(1, Math.ceil(filtered.length / pageSize));
+  React.useEffect(() => setPaginaLocal(1), [query]);
+  React.useEffect(() => {
+    if (paginaLocal > totalLocal) setPaginaLocal(totalLocal);
+  }, [paginaLocal, totalLocal]);
+  const visibles = pagination
+    ? filtered
+    : filtered.slice((paginaLocal - 1) * pageSize, paginaLocal * pageSize);
+  const pag = pagination ?? {
+    page: paginaLocal,
+    totalPages: totalLocal,
+    total: filtered.length,
+    pageSize,
+    onChange: setPaginaLocal,
+  };
 
   const abrirNuevo = () => {
     setEditing(null);
@@ -81,15 +146,21 @@ export function DataTable<T>({
             <p className="text-sm text-muted-foreground">{description}</p>
           ) : null}
         </div>
-        {renderForm || onCreate ? (
-          <Button onClick={abrirNuevo}>
-            <Plus /> {createLabel}
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {headerActions}
+          {renderForm || onCreate ? (
+            <Button onClick={abrirNuevo}>
+              <Plus /> {createLabel}
+            </Button>
+          ) : null}
+        </div>
       </header>
 
-      {searchFn ? (
-        <div className="relative max-w-sm">
+      {searchFn || onSearch || toolbar ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {toolbar}
+          {searchFn || onSearch ? (
+        <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -99,9 +170,11 @@ export function DataTable<T>({
             aria-label={`Buscar en ${title}`}
           />
         </div>
+          ) : null}
+        </div>
       ) : null}
 
-      <div className="overflow-hidden rounded-4xl border-2 border-border bg-card shadow-kawaii">
+      <div className="overflow-hidden rounded-[24px] bg-card shadow-[0_0_0_1.5px_var(--color-border)]">
         {loading ? (
           <div className="grid place-items-center py-16">
             <CatLoader label="Cargando datos..." />
@@ -110,24 +183,24 @@ export function DataTable<T>({
           <div className="py-10">
             <EmptyState
               title="Sin registros"
-              description="Todavía no hay datos para mostrar acá."
+              description={query ? "Ningún resultado para esa búsqueda." : emptyText}
             />
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-muted/70">
+              <thead>
                 <tr>
                   {columns.map((c) => (
                     <th
                       key={c.key}
-                      className={`px-4 py-3 text-left font-display font-bold ${c.className ?? ""}`}
+                      className={`whitespace-nowrap px-4 py-3 text-left text-[13px] font-extrabold text-muted-foreground ${c.className ?? ""}`}
                     >
                       {c.header}
                     </th>
                   ))}
                   {onDelete || renderForm ? (
-                    <th className="px-4 py-3 text-right font-display font-bold">
+                    <th className="px-4 py-3 text-right text-[13px] font-extrabold text-muted-foreground">
                       Acciones
                     </th>
                   ) : null}
@@ -135,14 +208,14 @@ export function DataTable<T>({
               </thead>
               <tbody>
                 <AnimatePresence initial={false}>
-                  {filtered.map((row) => (
+                  {visibles.map((row) => (
                     <motion.tr
                       key={getRowId(row)}
                       layout
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
-                      className="border-t border-border/70 hover:bg-accent/60"
+                      className="border-t border-border/70 align-middle hover:bg-background"
                     >
                       {columns.map((c) => (
                         <td key={c.key} className={`px-4 py-3 ${c.className ?? ""}`}>
@@ -162,7 +235,7 @@ export function DataTable<T>({
                                 <Pencil />
                               </Button>
                             ) : null}
-                            {onDelete ? (
+                            {onDelete && (!canDelete || canDelete(row)) ? (
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
@@ -183,6 +256,18 @@ export function DataTable<T>({
           </div>
         )}
       </div>
+
+      <Paginador
+        page={pag.page}
+        totalPages={pag.totalPages}
+        total={pag.total}
+        pageSize={pag.pageSize}
+        onChange={(n) => {
+          pag.onChange(n);
+          if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        nombre={itemName}
+      />
 
       {renderForm ? (
         <Modal
@@ -208,6 +293,7 @@ export function DataTable<T>({
           </Button>
           <Button
             variant="destructive"
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             onClick={async () => {
               try {
                 if (deleting && onDelete) await onDelete(deleting);

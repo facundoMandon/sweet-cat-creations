@@ -4,21 +4,22 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full font-display font-semibold transition-all outline-none select-none focus-visible:ring-4 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 active:scale-95 [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full font-sans font-extrabold transition-all outline-none select-none focus-visible:ring-4 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground shadow-[0_6px_0_0_rgba(214,74,52,0.55)] hover:brightness-105 active:translate-y-[3px] active:shadow-[0_3px_0_0_rgba(214,74,52,0.55)]',
+          'bg-primary text-primary-foreground shadow-[0_8px_18px_-10px_var(--color-primary)] hover:brightness-110 active:translate-y-px',
+        dark: 'bg-foreground text-background hover:bg-foreground/90 active:translate-y-px',
         secondary:
-          'bg-secondary text-secondary-foreground shadow-[0_5px_0_0_rgba(240,160,160,0.6)] hover:brightness-[1.03] active:translate-y-[2px] active:shadow-[0_3px_0_0_rgba(240,160,160,0.6)]',
+          'bg-secondary text-secondary-foreground hover:brightness-[0.97] active:translate-y-px',
         success:
-          'bg-success text-success-foreground shadow-[0_6px_0_0_rgba(74,158,133,0.55)] hover:brightness-105 active:translate-y-[3px] active:shadow-[0_3px_0_0_rgba(74,158,133,0.55)]',
+          'bg-success text-white shadow-[0_8px_18px_-10px_var(--color-success)] hover:brightness-110 active:translate-y-px',
         outline:
-          'border-2 border-primary/30 bg-card text-foreground hover:border-primary hover:bg-accent',
+          'bg-card text-foreground shadow-[inset_0_0_0_1.5px_var(--color-input)] hover:shadow-[inset_0_0_0_1.5px_var(--color-foreground)]',
         ghost: 'text-foreground hover:bg-accent hover:text-accent-foreground',
         destructive:
-          'bg-destructive text-destructive-foreground shadow-[0_5px_0_0_rgba(160,40,44,0.5)] hover:brightness-105 active:translate-y-[2px]',
+          'bg-destructive/12 text-destructive hover:bg-destructive hover:text-destructive-foreground',
         link: 'text-primary underline-offset-4 hover:underline shadow-none',
       },
       size: {

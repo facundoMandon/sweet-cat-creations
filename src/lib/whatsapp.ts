@@ -54,3 +54,16 @@ export function buildOrderMessage(input: OrderMessageInput): string {
 export function whatsappUrl(message: string, phone = VENDEDOR_WHATSAPP): string {
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
 }
+
+/**
+ * Link de WhatsApp para escribirle al cliente. Acepta el teléfono como lo
+ * cargó ("341 555-0110", "+54 9 341…"): si no trae código de país, asume
+ * Argentina (54 9 + característica sin el 0).
+ */
+export function whatsappCliente(telefono: string | null | undefined, texto?: string): string | null {
+  let digitos = (telefono ?? '').replace(/\D/g, '')
+  if (digitos.length < 6) return null
+  if (!digitos.startsWith('54')) digitos = `549${digitos.replace(/^0/, '')}`
+  const q = texto ? `?text=${encodeURIComponent(texto)}` : ''
+  return `https://wa.me/${digitos}${q}`
+}

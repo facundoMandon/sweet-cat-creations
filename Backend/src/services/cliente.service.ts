@@ -1,3 +1,4 @@
+import { sequelize } from "../config/database.js";
 import { Op } from "sequelize";
 import { Cliente, Pedido, Usuario } from "../models/index.js";
 import { conflict, forbidden, notFound } from "../utils/AppError.js";
@@ -107,6 +108,7 @@ export async function listClientes(
           { ClienteTelefono: { [Op.iLike]: `%${q}%` } },
           { ClienteDireccion: { [Op.iLike]: `%${q}%` } },
           { "$usuario.UsuarioNombre$": { [Op.iLike]: `%${q}%` } },
+          { "$usuario.UsuarioApellido$": { [Op.iLike]: `%${q}%` } },
           { "$usuario.UsuarioEmail$": { [Op.iLike]: `%${q}%` } },
         ],
       }
@@ -115,6 +117,24 @@ export async function listClientes(
   const { rows, count } = await Cliente.findAndCountAll({
     where: where as never,
     include: [USUARIO_INCLUDE],
+    // Resumen de compras de cada cliente (sin cancelados), calculado en la base
+    // para que no dependa de traer todos los pedidos al navegador.
+    attributes: {
+      include: [
+        [
+          sequelize.literal(
+            `(SELECT COUNT(*)::int FROM pedidos p JOIN pedido_estados e ON e."PedidoEstadoID" = p."PedidoEstadoID" WHERE p."ClienteID" = "Cliente"."ClienteID" AND e."PedidoEstadoDescripcion" <> 'Cancelado')`
+          ),
+          "PedidosCantidad",
+        ],
+        [
+          sequelize.literal(
+            `(SELECT COALESCE(SUM(p."PedidoMontoTotal"), 0) FROM pedidos p JOIN pedido_estados e ON e."PedidoEstadoID" = p."PedidoEstadoID" WHERE p."ClienteID" = "Cliente"."ClienteID" AND e."PedidoEstadoDescripcion" <> 'Cancelado')`
+          ),
+          "PedidosTotal",
+        ],
+      ],
+    },
     order: [[
         { model: Usuario, as: "usuario" },
         "UsuarioNombre", dir,
@@ -125,7 +145,13 @@ export async function listClientes(
     subQuery: false,
   });
   return paginated(
-    rows.map((c) => toJSON(publicCliente(c))),
+    rows.map((c) =>
+      toJSON({
+        ...publicCliente(c),
+        PedidosCantidad: Number(c.get("PedidosCantidad") ?? 0),
+        PedidosTotal: Number(c.get("PedidosTotal") ?? 0),
+      })
+    ),
     count,
     page
   );

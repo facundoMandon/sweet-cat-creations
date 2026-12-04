@@ -67,6 +67,10 @@ const kawaiiCoral: ThemePalette = {
   successForeground: "oklch(0.305 0.055 172.1)",
   destructive: "oklch(0.626 0.193 23)",
   destructiveForeground: "oklch(1 0 0)",
+  warning: "#b7791f",
+  warningForeground: "#7a4b00",
+  info: "#3d6bc4",
+  infoForeground: "#234a91",
   border: "oklch(0.923 0.016 36.5)",
   input: "oklch(0.907 0.015 33.1)",
   ring: "oklch(0.7 0.192 32.1)",
@@ -83,6 +87,51 @@ const kawaiiCoral: ThemePalette = {
   sidebarAccentForeground: "oklch(0.7 0.192 32.1)",
   sidebarBorder: "oklch(0.923 0.016 36.5)",
   sidebarRing: "oklch(0.7 0.192 32.1)",
+};
+
+/**
+ * Paleta Black Cats (rediseño dic. 2026): mismo coral y rosa de la marca,
+ * texto color cacao en vez de negro, fondo crema y un color por estado.
+ */
+const blackCats: ThemePalette = {
+  background: "#fff8f3",
+  foreground: "#2e1f1c",
+  card: "#ffffff",
+  cardForeground: "#2e1f1c",
+  popover: "#ffffff",
+  popoverForeground: "#2e1f1c",
+  primary: "#d94a2b",
+  primaryForeground: "#ffffff",
+  secondary: "#fce8e4",
+  secondaryForeground: "#8f2f1a",
+  muted: "#f5eeea",
+  mutedForeground: "#7a6662",
+  accent: "#fce8e4",
+  accentForeground: "#8f2f1a",
+  success: "#2f8f74",
+  successForeground: "#1e6b55",
+  destructive: "#c2342b",
+  destructiveForeground: "#ffffff",
+  warning: "#b7791f",
+  warningForeground: "#7a4b00",
+  info: "#3d6bc4",
+  infoForeground: "#234a91",
+  border: "#f0ddd7",
+  input: "#e4d3cd",
+  ring: "#d94a2b",
+  chart1: "#d94a2b",
+  chart2: "#2f8f74",
+  chart3: "#f2c4b9",
+  chart4: "#b7791f",
+  chart5: "#8a5cc2",
+  sidebar: "#ffffff",
+  sidebarForeground: "#2e1f1c",
+  sidebarPrimary: "#2e1f1c",
+  sidebarPrimaryForeground: "#ffffff",
+  sidebarAccent: "#fff1ec",
+  sidebarAccentForeground: "#2e1f1c",
+  sidebarBorder: "#f0ddd7",
+  sidebarRing: "#d94a2b",
 };
 
 /** Preset oscuro con acento esmeralda. */
@@ -105,6 +154,10 @@ const midnightEmerald: ThemePalette = {
   successForeground: "#052e16",
   destructive: "#f2555a",
   destructiveForeground: "#ffffff",
+  warning: "#f5b942",
+  warningForeground: "#f5d48a",
+  info: "#60a5fa",
+  infoForeground: "#bfdbfe",
   border: "#232c38",
   input: "#2a3441",
   ring: "#2dd4a8",
@@ -143,6 +196,10 @@ const paperInk: ThemePalette = {
   successForeground: "#ffffff",
   destructive: "#a8332c",
   destructiveForeground: "#ffffff",
+  warning: "#a8741c",
+  warningForeground: "#6b4a10",
+  info: "#3b5f9a",
+  infoForeground: "#253f68",
   border: "#ddd8cf",
   input: "#d3cec4",
   ring: "#2d2d2d",
@@ -162,6 +219,7 @@ const paperInk: ThemePalette = {
 };
 
 export const palettes = {
+  "black-cats": blackCats,
   "kawaii-coral": kawaiiCoral,
   "midnight-emerald": midnightEmerald,
   "paper-ink": paperInk,
@@ -172,18 +230,18 @@ export const palettes = {
 /* ------------------------------------------------------------------ */
 
 export const theme: ThemeConfig = {
-  preset: "kawaii-coral",
-  colors: palettes["kawaii-coral"],
+  preset: "black-cats",
+  colors: palettes["black-cats"],
   fonts: {
     sans: '"Nunito", ui-sans-serif, system-ui, sans-serif',
     display: '"Baloo 2", "Quicksand", ui-rounded, sans-serif',
     stylesheet:
-      "https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;500;600;700&display=swap",
+      "https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;500;600;700;800&display=swap",
   },
   radius: "1rem",
   shadows: {
-    kawaii: "0 8px 24px -14px oklch(0.139 0.003 246.3 / 0.35)",
-    kawaiiLg: "0 18px 40px -20px oklch(0.139 0.003 246.3 / 0.35)",
+    kawaii: "0 1px 0 #f0ddd7, 0 10px 28px -20px rgb(46 31 28 / 0.45)",
+    kawaiiLg: "0 18px 40px -22px rgb(46 31 28 / 0.45)",
   },
 };
 
@@ -210,6 +268,10 @@ const CSS_VAR_BY_TOKEN: Record<keyof ThemePalette, string> = {
   successForeground: "--success-foreground",
   destructive: "--destructive",
   destructiveForeground: "--destructive-foreground",
+  warning: "--warning",
+  warningForeground: "--warning-foreground",
+  info: "--info",
+  infoForeground: "--info-foreground",
   border: "--border",
   input: "--input",
   ring: "--ring",

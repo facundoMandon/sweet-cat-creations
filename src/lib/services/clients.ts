@@ -1,4 +1,4 @@
-import { api, unwrap, unwrapList } from '../api-client'
+import { api, limpiarParams, traerTodo, unwrap, unwrapPage, type Pagina, type PaginaParams } from '../api-client'
 import type { Cliente, Notificacion } from '../types'
 
 export interface ClienteInput {
@@ -17,8 +17,11 @@ export interface ClienteInput {
 
 export const clientService = {
   async list(): Promise<Cliente[]> {
-    const { data } = await api.get('/clientes', { params: { pageSize: 200 } })
-    return unwrapList<Cliente>(data)
+    return traerTodo<Cliente>('/clientes')
+  },
+  async page(params: PaginaParams): Promise<Pagina<Cliente>> {
+    const { data } = await api.get('/clientes', { params: limpiarParams(params) })
+    return unwrapPage<Cliente>(data, params)
   },
   async get(id: number): Promise<Cliente> {
     const { data } = await api.get(`/clientes/${id}`)
@@ -38,8 +41,8 @@ export const clientService = {
 }
 
 export const notificationService = {
-  async list(): Promise<Notificacion[]> {
-    const { data } = await api.get('/notificaciones', { params: { pageSize: 100 } })
-    return unwrapList<Notificacion>(data)
+  async page(params: PaginaParams): Promise<Pagina<Notificacion>> {
+    const { data } = await api.get('/notificaciones', { params: limpiarParams(params) })
+    return unwrapPage<Notificacion>(data, params)
   },
 }

@@ -1,8 +1,7 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clientService, type ClienteInput } from "@/lib/services/clients";
-import { orderService } from "@/lib/services/orders";
 import type { Cliente } from "@/lib/types";
 import { formatCurrency } from "@/lib/format";
 import { DataTable, type Column } from "@/components/admin/data-table";
@@ -20,24 +19,16 @@ function AdminClientes() {
   const qc = useQueryClient();
   const { toast } = useToast();
 
-  const { data: clientes, isLoading } = useQuery({
-    queryKey: ["clientes"],
-    queryFn: clientService.list,
-  });
-  const { data: pedidos } = useQuery({
-    queryKey: ["pedidos"],
-    queryFn: orderService.list,
+  const [page, setPage] = React.useState(1);
+  const [busqueda, setBusqueda] = React.useState("");
+  const params = { page, pageSize: 10, q: busqueda };
+  const { data: pagina, isLoading } = useQuery({
+    queryKey: ["clientes", "pagina", params],
+    queryFn: () => clientService.page(params),
+    placeholderData: keepPreviousData,
   });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["clientes"] });
-
-  const resumen = (id: number) => {
-    const propios = (pedidos ?? []).filter((p) => p.ClienteID === id);
-    return {
-      cantidad: propios.length,
-      total: propios.reduce((s, p) => s + p.PedidoMontoTotal, 0),
-    };
-  };
 
   const columns: Column<Cliente>[] = [
     {
@@ -45,7 +36,7 @@ function AdminClientes() {
       header: "Cliente",
       render: (c) => (
         <p className="font-display font-bold">
-          {[c.ClienteNombre, c.ClienteApellido].filter(Boolean).join(" ")}
+          {c.ClienteNombre || "—"}
         </p>
       ),
     },
@@ -71,14 +62,14 @@ function AdminClientes() {
     {
       key: "pedidos",
       header: "Pedidos",
-      render: (c) => <Badge variant="muted">{resumen(c.ClienteID).cantidad}</Badge>,
+      render: (c) => <Badge variant="muted">{c.PedidosCantidad ?? 0}</Badge>,
     },
     {
       key: "total",
       header: "Total gastado",
       render: (c) => (
         <span className="font-semibold">
-          {formatCurrency(resumen(c.ClienteID).total)}
+          {formatCurrency(c.PedidosTotal ?? 0)}
         </span>
       ),
     },
@@ -87,17 +78,22 @@ function AdminClientes() {
   return (
     <DataTable
       title="Clientes"
-      description="Base de clientes y su histórico de compras."
+      description="Base de clientes y su histórico de compras (sin pedidos cancelados)."
       createLabel="Cliente"
-      rows={clientes ?? []}
+      rows={pagina?.items ?? []}
+      itemName="clientes"
+      pagination={
+        pagina
+          ? { page: pagina.page, totalPages: pagina.totalPages, total: pagina.total, pageSize: pagina.pageSize, onChange: setPage }
+          : undefined
+      }
+      onSearch={(q) => {
+        setBusqueda(q);
+        setPage(1);
+      }}
       columns={columns}
       loading={isLoading}
       getRowId={(c) => c.ClienteID}
-      searchFn={(c, q) =>
-        [c.ClienteNombre, c.ClienteApellido, c.ClienteEmail, c.ClienteTelefono]
-          .filter(Boolean)
-          .some((v) => String(v).toLowerCase().includes(q))
-      }
       onDelete={async (c) => {
         await clientService.remove(c.ClienteID);
         toast("Cliente eliminado", "success");

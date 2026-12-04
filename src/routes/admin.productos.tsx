@@ -1,6 +1,6 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { productService, type ProductoInput } from "@/lib/services/products";
 import {
   categoryService,
@@ -30,8 +30,17 @@ function AdminProductos() {
   const qc = useQueryClient();
   const { toast } = useToast();
 
-  const { data: productos, isLoading } = useQuery({
-    queryKey: ["productos"],
+  const [page, setPage] = React.useState(1);
+  const [busqueda, setBusqueda] = React.useState("");
+  const params = { page, pageSize: 10, q: busqueda };
+  const { data: pagina, isLoading } = useQuery({
+    queryKey: ["productos", "pagina", params],
+    queryFn: () => productService.page(params),
+    placeholderData: keepPreviousData,
+  });
+  // Lista completa sólo para el formulario (elegir los ítems de un combo).
+  const { data: productos } = useQuery({
+    queryKey: ["productos", "todos"],
     queryFn: productService.list,
   });
   const { data: cats } = useQuery({
@@ -128,11 +137,20 @@ function AdminProductos() {
       title="Productos"
       description="Gestioná el catálogo, combos y eventos asociados."
       createLabel="Producto"
-      rows={productos ?? []}
+      rows={pagina?.items ?? []}
+      itemName="productos"
+      pagination={
+        pagina
+          ? { page: pagina.page, totalPages: pagina.totalPages, total: pagina.total, pageSize: pagina.pageSize, onChange: setPage }
+          : undefined
+      }
+      onSearch={(q) => {
+        setBusqueda(q);
+        setPage(1);
+      }}
       columns={columns}
       loading={isLoading}
       getRowId={(p) => p.ProdID}
-      searchFn={(p, q) => p.ProdNombre.toLowerCase().includes(q)}
       onDelete={async (p) => {
         await productService.remove(p.ProdID);
         toast("Producto eliminado", "success");

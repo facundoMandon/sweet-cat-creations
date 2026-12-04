@@ -8,6 +8,10 @@ export const listCatalogo = asyncHandler(async (req: Request, res: Response) => 
   res.json({ success: true, ...(await service.listProductos(req.query as never, true)) });
 });
 
+export const conteosCatalogo = asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await service.conteosCatalogo() });
+});
+
 export const getCatalogoProducto = asyncHandler(async (req: Request, res: Response) => {
   const id = requiredId(req.params["id"], "id");
   res.json({ success: true, data: await service.getProducto(id, true) });

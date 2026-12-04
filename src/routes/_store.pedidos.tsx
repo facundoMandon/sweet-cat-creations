@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import * as React from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { CalendarDays, Package, MessageSquare } from "lucide-react";
 import { orderService } from "@/lib/services/orders";
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { CatLoader, EmptyState } from "@/components/cat-loader";
 import { ProtectedRoute } from "@/components/protected-route";
 import { seoMeta } from "@/config";
+import { Paginador } from "@/components/ui/paginador";
 
 export const Route = createFileRoute("/_store/pedidos")({
   head: () => ({ meta: seoMeta("pedidos") }),
@@ -29,11 +31,16 @@ function MisPedidos() {
   const { usuario } = useAuth();
   const clienteId = usuario?.clienteId ?? 0;
 
-  const { data: pedidos, isLoading } = useQuery({
-    queryKey: ["pedidos", "cliente", clienteId],
-    queryFn: () => orderService.listByCliente(clienteId),
-    enabled: !!clienteId,
+  // El servidor ya limita el listado a los pedidos del cliente logueado.
+  const [page, setPage] = React.useState(1);
+  const params = { page, pageSize: 5, sort: "creacion", order: "desc" as const };
+  const { data: pagina, isLoading } = useQuery({
+    queryKey: ["pedidos", "cliente", clienteId, params],
+    queryFn: () => orderService.page(params),
+    enabled: !!usuario,
+    placeholderData: keepPreviousData,
   });
+  const pedidos = pagina?.items;
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8">
@@ -124,6 +131,20 @@ function MisPedidos() {
           ))}
         </ul>
       )}
+      {pagina ? (
+        <Paginador
+          className="mt-6"
+          page={pagina.page}
+          totalPages={pagina.totalPages}
+          total={pagina.total}
+          pageSize={pagina.pageSize}
+          onChange={(n) => {
+            setPage(n);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          nombre="pedidos"
+        />
+      ) : null}
     </div>
   );
 }

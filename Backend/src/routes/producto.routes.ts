@@ -9,6 +9,7 @@ const router = Router();
 // Catálogo público (activos y sin stock). Auth opcional: no es obligatorio
 // estar logueado para navegar, pero si hay token se respeta igual.
 router.get('/catalogo', optionalAuth, productoCtrl.listCatalogo);
+router.get('/catalogo/conteos', optionalAuth, productoCtrl.conteosCatalogo);
 router.get('/catalogo/:id', optionalAuth, productoCtrl.getCatalogoProducto);
 
 // Administración (incluye productos inactivos).

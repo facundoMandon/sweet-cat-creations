@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Check, MessageCircle, Star } from "lucide-react";
-import { productService } from "@/lib/services/products";
+import { catalogoService } from "@/lib/services/products";
 import { categoryService } from "@/lib/services/catalog";
 import { ProductCard } from "@/components/store/product-card";
 import { buttonVariants } from "@/components/ui/button";
@@ -50,32 +50,45 @@ const pasos = [
 ];
 
 function HomePage() {
-  const { data: productos, isLoading } = useQuery({
-    queryKey: ["productos"],
-    queryFn: productService.list,
+  // "Los más pedidos": los primeros 8 con stock.
+  const { data: destacadosPag, isLoading } = useQuery({
+    queryKey: ["catalogo", "destacados"],
+    queryFn: () => catalogoService.page({ pageSize: 8, disponible: "true", sort: "disponibles" }),
+  });
+  const { data: conteos } = useQuery({
+    queryKey: ["catalogo", "conteos"],
+    queryFn: catalogoService.conteos,
+    staleTime: 5 * 60_000,
   });
   const { data: categorias } = useQuery({
     queryKey: ["categorias"],
     queryFn: categoryService.list,
   });
 
-  const disponibles = (productos ?? []).filter((p) => estadoProducto(p) === "activo");
-  const destacados = disponibles.slice(0, 8);
+  const destacados = destacadosPag?.items ?? [];
 
   // Cada categoría con la foto de su primer producto y cuántos tiene.
-  const tarjetasCategoria = (categorias ?? [])
-    .map((c) => {
-      const deLaCategoria = (productos ?? []).filter((p) => p.CatID === c.CatID);
-      const conFoto = deLaCategoria.find((p) => p.ProdImg || p.ProdImgPublicId);
-      return {
-        ...c,
-        cantidad: deLaCategoria.length,
-        img: conFoto
-          ? cloudinaryUrl(conFoto.ProdImgPublicId, conFoto.ProdImg, "card", brand.assets.logo)
+  const conProductos = (categorias ?? []).filter(
+    (c) => (conteos?.categorias.find((x) => x.CatID === c.CatID)?.cantidad ?? 0) > 0,
+  );
+  const portadas = useQueries({
+    queries: conProductos.map((c) => ({
+      queryKey: ["catalogo", "portada", c.CatID],
+      queryFn: () => catalogoService.page({ catId: c.CatID, pageSize: 1, sort: "disponibles" }),
+      staleTime: 5 * 60_000,
+    })),
+  });
+  const tarjetasCategoria = conProductos.map((c, i) => {
+    const primero = portadas[i]?.data?.items[0];
+    return {
+      ...c,
+      cantidad: conteos?.categorias.find((x) => x.CatID === c.CatID)?.cantidad ?? 0,
+      img:
+        primero && (primero.ProdImg || primero.ProdImgPublicId)
+          ? cloudinaryUrl(primero.ProdImgPublicId, primero.ProdImg, "card", brand.assets.logo)
           : brand.assets.logo,
-      };
-    })
-    .filter((c) => c.cantidad > 0);
+    };
+  });
 
   return (
     <div className="flex flex-col">

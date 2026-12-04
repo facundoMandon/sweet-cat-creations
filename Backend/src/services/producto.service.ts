@@ -123,6 +123,11 @@ export async function listProductos(
     and.push({ ProdEstadoID: estadoId });
   }
 
+  // "Solo con stock" del catálogo.
+  if (optionalBoolean(query["disponible"], "disponible")) {
+    and.push({ ProdEstadoID: await prodEstadoId("Activo") });
+  }
+
   const catId = optionalId(query.catId, "catId");
   if (catId) and.push({ CatID: catId });
 
@@ -135,26 +140,97 @@ export async function listProductos(
 
   if (and.length) Object.assign(where, { [Op.and]: and });
 
-  const include = includes().map((inc) => ({ ...inc }));
+  // "disponibles": primero lo que tiene stock y después por nombre (catálogo).
+  const activoId = await prodEstadoId("Activo");
+  const orden: FindOptions["order"] =
+    query["sort"] === "disponibles"
+      ? [
+          [sequelize.literal(`CASE WHEN "Producto"."ProdEstadoID" = ${Number(activoId)} THEN 0 ELSE 1 END`), "ASC"],
+          ["ProdNombre", "ASC"],
+          ["ProdID", "ASC"],
+        ]
+      : [
+          [column as string, dir],
+          ["ProdID", dir],
+        ];
 
+  // Paso 1: IDs de la página. Los eventos y los ítems de combo son N a N:
+  // si entraran acá, el LIMIT contaría filas del join y no productos.
   const eventoId = optionalId(query.eventoId, "eventoId");
-  if (eventoId) {
-    (include[2] as Record<string, unknown>)["required"] = true;
-    (include[2] as Record<string, unknown>)["where"] = { EventoID: eventoId };
-  }
-
-  const options: FindOptions = {
+  const { rows: ids, count } = await Producto.findAndCountAll({
+    attributes: ["ProdID"],
     where,
-    include,
-    order: [[column as string, dir]],
+    include: eventoId
+      ? [
+          {
+            model: Evento,
+            as: "eventos",
+            attributes: [],
+            through: { attributes: [] },
+            required: true,
+            where: { EventoID: eventoId },
+          },
+        ]
+      : [],
+    order: orden,
     limit: page.limit,
     offset: page.offset,
     subQuery: false,
-  };
+    distinct: true,
+    col: "ProdID",
+  });
+  if (!ids.length) return paginated([], count, page);
 
-  const { rows, count } = await Producto.findAndCountAll(options);
+  // Paso 2: los productos completos de esa página, en el mismo orden.
+  const rows = await Producto.findAll({
+    where: { ProdID: ids.map((r) => r.ProdID) },
+    include: includes(),
+    order: orden,
+  });
   const data = await attachSubcategorias(toJSON<unknown[]>(rows));
   return paginated(data, count, page);
+}
+
+/**
+ * Cantidad de productos visibles en el catálogo por categoría, subcategoría,
+ * evento y combos, para los chips de filtro (no depende de la página).
+ */
+export async function conteosCatalogo() {
+  const visibles = await estadosVisiblesCatalogo();
+  const where = { ProdEstadoID: visibles };
+  const [porCategoria, porSubcategoria, combos, total] = await Promise.all([
+    Producto.findAll({
+      attributes: ["CatID", [sequelize.fn("COUNT", sequelize.col("ProdID")), "cantidad"]],
+      where,
+      group: ["CatID"],
+      raw: true,
+    }),
+    Producto.findAll({
+      attributes: ["CatID", "SubCatID", [sequelize.fn("COUNT", sequelize.col("ProdID")), "cantidad"]],
+      where,
+      group: ["CatID", "SubCatID"],
+      raw: true,
+    }),
+    Producto.count({ where: { ...where, EsCombo: true } }),
+    Producto.count({ where }),
+  ]);
+  const [porEvento] = await sequelize.query(
+    `SELECT pe."EventoID" AS "EventoID", COUNT(*)::int AS cantidad
+       FROM prod_eventos pe
+       JOIN productos p ON p."ProdID" = pe."ProdID"
+      WHERE p."ProdEstadoID" IN (:visibles)
+      GROUP BY pe."EventoID"`,
+    { replacements: { visibles } }
+  );
+  const num = (rows: unknown[]) =>
+    (rows as Record<string, unknown>[]).map((r) => ({ ...r, cantidad: Number(r["cantidad"]) }));
+  return {
+    total,
+    combos,
+    categorias: num(porCategoria),
+    subcategorias: num(porSubcategoria),
+    eventos: num(porEvento as unknown[]),
+  };
 }
 
 export async function getProducto(

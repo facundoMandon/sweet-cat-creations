@@ -1,4 +1,4 @@
-import { api, unwrap, unwrapList } from '../api-client'
+import { api, limpiarParams, traerTodo, unwrap, unwrapPage, type Pagina, type PaginaParams } from '../api-client'
 import type { AjusteDetalle, AjustePrecio, Producto } from '../types'
 
 export interface ProductoInput {
@@ -17,9 +17,15 @@ export interface ProductoInput {
 }
 
 export const productService = {
+  /** Todos los productos (admin), para selectores como los ítems de un combo. */
   async list(): Promise<Producto[]> {
-    const { data } = await api.get('/productos', { params: { pageSize: 200 } })
-    return unwrapList<Producto>(data)
+    return traerTodo<Producto>('/productos')
+  },
+
+  /** Una página del listado del admin (incluye inactivos). */
+  async page(params: PaginaParams): Promise<Pagina<Producto>> {
+    const { data } = await api.get('/productos', { params: limpiarParams(params) })
+    return unwrapPage<Producto>(data, params)
   },
 
   async get(id: number): Promise<Producto> {
@@ -71,5 +77,30 @@ export const productService = {
   async importar(backup: unknown) {
     const { data } = await api.post('/productos/importar', backup)
     return unwrap<{ creados: number; actualizados: number }>(data)
+  },
+}
+
+export interface ConteosCatalogo {
+  total: number
+  combos: number
+  categorias: { CatID: number; cantidad: number }[]
+  subcategorias: { CatID: number; SubCatID: number; cantidad: number }[]
+  eventos: { EventoID: number; cantidad: number }[]
+}
+
+/** Catálogo público: activos y sin stock, sin necesidad de sesión. */
+export const catalogoService = {
+  /** Filtros: q, catId, subCatId, eventoId, esCombo, estadoId; sort "disponibles" pone primero lo que tiene stock. */
+  async page(params: PaginaParams): Promise<Pagina<Producto>> {
+    const { data } = await api.get('/productos/catalogo', { params: limpiarParams(params) })
+    return unwrapPage<Producto>(data, params)
+  },
+  async get(id: number): Promise<Producto> {
+    const { data } = await api.get(`/productos/catalogo/${id}`)
+    return unwrap<Producto>(data)
+  },
+  async conteos(): Promise<ConteosCatalogo> {
+    const { data } = await api.get('/productos/catalogo/conteos')
+    return unwrap<ConteosCatalogo>(data)
   },
 }

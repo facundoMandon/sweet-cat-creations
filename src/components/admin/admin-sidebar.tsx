@@ -20,7 +20,7 @@ import { useAuth } from "@/context/auth-context";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { brand, content } from "@/config";
 import { orderService } from "@/lib/services/orders";
-import { esPendiente } from "@/lib/estados";
+import { tonoEstadoPedido } from "@/lib/estados";
 
 type Enlace = {
   to: string;
@@ -61,8 +61,12 @@ export function AdminSidebar() {
   const [open, setOpen] = React.useState(false);
   const { usuario, logout } = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { data: pedidos } = useQuery({ queryKey: ["pedidos"], queryFn: orderService.list });
-  const pendientes = (pedidos ?? []).filter((p) => esPendiente(p)).length;
+  const { data: resumen } = useQuery({
+    queryKey: ["pedidos", "resumen"],
+    queryFn: orderService.resumen,
+  });
+  const pendientes =
+    resumen?.pedidosPorEstado.find((e) => tonoEstadoPedido(e.estado) === "warning")?.cantidad ?? 0;
 
   const nav = (
     <nav className="flex flex-col gap-5">

@@ -10,7 +10,7 @@ import {
   ShoppingBag,
   Sparkles,
 } from "lucide-react";
-import { productService } from "@/lib/services/products";
+import { catalogoService } from "@/lib/services/products";
 import { formatCurrency } from "@/lib/format";
 import { estadoProducto } from "@/lib/estados";
 import { cloudinaryUrl } from "@/lib/cloudinary";
@@ -40,11 +40,20 @@ function ProductoDetalle() {
 
   const { data: producto, isLoading } = useQuery({
     queryKey: ["producto", prodId],
-    queryFn: () => productService.get(prodId),
+    queryFn: () => catalogoService.get(prodId),
+    retry: false,
   });
-  const { data: todos } = useQuery({
-    queryKey: ["productos"],
-    queryFn: productService.list,
+  // "También te puede gustar": misma categoría y tipo, primero lo que tiene stock.
+  const { data: parecidos } = useQuery({
+    queryKey: ["catalogo", "parecidos", producto?.CatID, producto?.SubCatID],
+    queryFn: () =>
+      catalogoService.page({
+        catId: producto?.CatID,
+        subCatId: producto?.SubCatID,
+        pageSize: 5,
+        sort: "disponibles",
+      }),
+    enabled: !!producto,
   });
 
   if (isLoading) {
@@ -71,7 +80,7 @@ function ProductoDetalle() {
   }
 
   const agotado = estadoProducto(producto) !== "activo";
-  const relacionados = (todos ?? [])
+  const relacionados = (parecidos?.items ?? [])
     .filter(
       (p) =>
         p.ProdID !== producto.ProdID &&

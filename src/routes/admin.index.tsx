@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import * as React from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { ArrowRight, CalendarDays, CheckCheck, MessageCircle, Store } from "lucide-react";
 import { orderService, pedidoEstadoService } from "@/lib/services/orders";
-import { clientService } from "@/lib/services/clients";
 import { formatCurrency, formatDiaCorto, formatDiaLargo, parseFecha, plural, toYmd } from "@/lib/format";
 import { nombreEstadoPedido, PUNTO_TONO, tonoEstadoPedido } from "@/lib/estados";
 import { whatsappCliente } from "@/lib/whatsapp";
@@ -14,6 +14,7 @@ import { CatLoader } from "@/components/cat-loader";
 import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/components/ui/toast";
 import { ListaProduccion } from "@/components/admin/lista-produccion";
+import { Paginador } from "@/components/ui/paginador";
 import type { Pedido } from "@/lib/types";
 
 export const Route = createFileRoute("/admin/")({
@@ -26,47 +27,60 @@ function AdminDashboard() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { usuario } = useAuth();
-  const { data: pedidos, isLoading } = useQuery({
-    queryKey: ["pedidos"],
-    queryFn: orderService.list,
-  });
   const { data: estados } = useQuery({
     queryKey: ["pedidoEstados"],
     queryFn: pedidoEstadoService.list,
   });
-  const { data: clientes } = useQuery({
-    queryKey: ["clientes"],
-    queryFn: clientService.list,
+  const { data: resumen, isLoading } = useQuery({
+    queryKey: ["pedidos", "resumen"],
+    queryFn: orderService.resumen,
   });
 
-  const lista = pedidos ?? [];
   const tono = (p: Pedido) => tonoEstadoPedido(nombreEstadoPedido(p, estados));
   const hoyD = new Date();
   const hoy = toYmd(hoyD);
   const mananaD = new Date(hoyD);
   mananaD.setDate(mananaD.getDate() + 1);
-  const manana = toYmd(mananaD);
+  const manana = resumen?.manana?.fecha ?? toYmd(mananaD);
 
-  const pendientes = lista
-    .filter((p) => tono(p) === "warning")
-    .sort((a, b) => ymdDe(a.PedidoFechaEntrega).localeCompare(ymdDe(b.PedidoFechaEntrega)));
-  const entregasManana = pendientes.filter((p) => ymdDe(p.PedidoFechaEntrega) === manana);
-  const delMes = lista.filter((p) => {
-    const d = parseFecha(p.PedidoFechaEntrega);
-    return d.getFullYear() === hoyD.getFullYear() && d.getMonth() === hoyD.getMonth() && tono(p) !== "muted";
-  });
-  const ingresosMes = delMes.reduce((s, p) => s + Number(p.PedidoMontoTotal), 0);
-  const nombreMes = hoyD.toLocaleDateString("es-AR", { month: "long" });
-
-  const kpis = [
-    { label: `Ingresos de ${nombreMes}`, value: formatCurrency(ingresosMes), note: plural(delMes.length, "pedido", "pedidos"), tono: "" },
-    { label: "Entregas de mañana", value: String(entregasManana.length), note: formatDiaLargo(manana), tono: "" },
-    { label: "Pendientes", value: String(pendientes.length), note: "Esperan tu WhatsApp", tono: pendientes.length ? "text-warning-foreground" : "" },
-    { label: "Clientes", value: String(clientes?.length ?? 0), note: "Registrados", tono: "" },
-  ];
-
-  const ultimos = [...lista].sort((a, b) => b.PedidoID - a.PedidoID).slice(0, 5);
+  const idPendiente = (estados ?? []).find((e) => tonoEstadoPedido(e.PedidoEstadoDescripcion) === "warning")?.PedidoEstadoID;
   const idEntregado = (estados ?? []).find((e) => tonoEstadoPedido(e.PedidoEstadoDescripcion) === "success")?.PedidoEstadoID;
+  const cantidadPendientes = resumen?.pedidosPorEstado.find((e) => e.estadoId === idPendiente)?.cantidad ?? 0;
+
+  // Pedidos por confirmar: de a 5, la entrega más próxima primero.
+  const [paginaPend, setPaginaPend] = React.useState(1);
+  const paramsPend = { page: paginaPend, pageSize: 5, estadoId: idPendiente, sort: "fecha", order: "asc" as const };
+  const { data: pendientes } = useQuery({
+    queryKey: ["pedidos", "pagina", paramsPend],
+    queryFn: () => orderService.page(paramsPend),
+    enabled: idPendiente !== undefined,
+    placeholderData: keepPreviousData,
+  });
+  const paramsUltimos = { page: 1, pageSize: 5, sort: "creacion", order: "desc" as const };
+  const { data: ultimosPag } = useQuery({
+    queryKey: ["pedidos", "pagina", paramsUltimos],
+    queryFn: () => orderService.page(paramsUltimos),
+  });
+  const ultimos = ultimosPag?.items ?? [];
+
+  const nombreMes = hoyD.toLocaleDateString("es-AR", { month: "long" });
+  const entregasManana = resumen?.manana?.entregas ?? 0;
+  const kpis = [
+    {
+      label: `Ingresos de ${nombreMes}`,
+      value: formatCurrency(resumen?.mes?.ingresos ?? 0),
+      note: `${plural(resumen?.mes?.pedidos ?? 0, "pedido", "pedidos")}, sin cancelados`,
+      tono: "",
+    },
+    { label: "Entregas de mañana", value: String(entregasManana), note: formatDiaLargo(manana), tono: "" },
+    {
+      label: "Pendientes",
+      value: String(cantidadPendientes),
+      note: "Esperan tu WhatsApp",
+      tono: cantidadPendientes ? "text-warning-foreground" : "",
+    },
+    { label: "Clientes", value: String(resumen?.clientes ?? 0), note: "Registrados", tono: "" },
+  ];
 
   const marcarEntregado = async (p: Pedido) => {
     if (!idEntregado) return;
@@ -74,6 +88,7 @@ function AdminDashboard() {
     toast(`Pedido #${p.PedidoID} marcado como entregado`, "success");
     qc.invalidateQueries({ queryKey: ["pedidos"] });
     qc.invalidateQueries({ queryKey: ["produccion"] });
+    qc.invalidateQueries({ queryKey: ["clientes"] });
     qc.invalidateQueries({ queryKey: ["calendarEventos"] });
   };
 
@@ -101,8 +116,8 @@ function AdminDashboard() {
           </h1>
           <p className="text-sm text-muted-foreground first-letter:uppercase">
             {formatDiaLargo(hoy)} ·{" "}
-            {entregasManana.length
-              ? `mañana hay ${plural(entregasManana.length, "entrega", "entregas")}`
+            {entregasManana
+              ? `mañana hay ${plural(entregasManana, "entrega", "entregas")}`
               : "mañana no hay entregas"}
           </p>
         </div>
@@ -147,11 +162,11 @@ function AdminDashboard() {
                   Escribiles para cerrar horario y seña.
                 </p>
               </div>
-              {pendientes.length === 0 ? (
+              {!pendientes || pendientes.items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No hay pedidos pendientes. ¡Todo al día!</p>
               ) : (
                 <ul className="flex flex-col gap-3">
-                  {pendientes.slice(0, 6).map((p) => {
+                  {pendientes.items.map((p) => {
                     const wa = whatsappCliente(
                       p.cliente?.ClienteTelefono,
                       `Hola ${p.cliente?.ClienteNombre ?? ""}! Te escribimos por tu pedido #${p.PedidoID} para el ${formatDiaLargo(p.PedidoFechaEntrega)}.`,
@@ -199,6 +214,17 @@ function AdminDashboard() {
                   })}
                 </ul>
               )}
+              {pendientes ? (
+                <Paginador
+                  compacto
+                  page={pendientes.page}
+                  totalPages={pendientes.totalPages}
+                  total={pendientes.total}
+                  pageSize={pendientes.pageSize}
+                  onChange={setPaginaPend}
+                  nombre="pendientes"
+                />
+              ) : null}
             </CardContent>
           </Card>
 

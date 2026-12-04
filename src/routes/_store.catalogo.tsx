@@ -1,8 +1,9 @@
 import * as React from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
-import { productService } from "@/lib/services/products";
+import { catalogoService } from "@/lib/services/products";
+import { Paginador } from "@/components/ui/paginador";
 import {
   categoryService,
   subcategoryService,
@@ -11,7 +12,6 @@ import {
 import { ProductCard } from "@/components/store/product-card";
 import { CatLoader, EmptyState } from "@/components/cat-loader";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { estadoProducto } from "@/lib/estados";
 import { Input, Select } from "@/components/ui/field";
 import { brand, seoMeta } from "@/config";
 
@@ -22,7 +22,19 @@ interface CatalogoSearch {
   evento?: number | undefined;
   combo?: boolean | undefined;
   disp?: boolean | undefined;
+  orden?: string | undefined;
+  page?: number | undefined;
 }
+
+const POR_PAGINA = 12;
+
+/** Orden elegido → parámetros del servidor. */
+const ORDENES: Record<string, { sort: string; order: "asc" | "desc" }> = {
+  relevancia: { sort: "disponibles", order: "asc" },
+  "precio-asc": { sort: "precio", order: "asc" },
+  "precio-desc": { sort: "precio", order: "desc" },
+  nombre: { sort: "nombre", order: "asc" },
+};
 
 export const Route = createFileRoute("/_store/catalogo")({
   validateSearch: (search: Record<string, unknown>): CatalogoSearch => ({
@@ -32,6 +44,8 @@ export const Route = createFileRoute("/_store/catalogo")({
     evento: search["evento"] != null ? Number(search["evento"]) : undefined,
     combo: search["combo"] ? true : undefined,
     disp: search["disp"] ? true : undefined,
+    orden: typeof search["orden"] === "string" && search["orden"] in ORDENES ? search["orden"] : undefined,
+    page: Number(search["page"]) > 1 ? Math.floor(Number(search["page"])) : undefined,
   }),
   head: () => ({ meta: seoMeta("catalogo") }),
   component: CatalogoPage,
@@ -40,14 +54,34 @@ export const Route = createFileRoute("/_store/catalogo")({
 function CatalogoPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/catalogo" });
-  const [orden, setOrden] = React.useState("relevancia");
+  const orden = search.orden ?? "relevancia";
+  const setOrden = (o: string) => setFiltro({ orden: o === "relevancia" ? undefined : o });
   const [texto, setTexto] = React.useState(search.q ?? "");
 
   React.useEffect(() => setTexto(search.q ?? ""), [search.q]);
 
-  const { data: productos, isLoading } = useQuery({
-    queryKey: ["productos"],
-    queryFn: productService.list,
+  const ordenServidor = ORDENES[orden] ?? ORDENES["relevancia"]!;
+  const params = {
+    page: search.page ?? 1,
+    pageSize: POR_PAGINA,
+    q: search.q,
+    catId: search.cat,
+    // La subcategoría se identifica por el par (categoría, número).
+    subCatId: search.cat ? search.sub : undefined,
+    eventoId: search.evento,
+    esCombo: search.combo ? "true" : undefined,
+    disponible: search.disp ? "true" : undefined,
+    ...ordenServidor,
+  };
+  const { data: pagina, isLoading } = useQuery({
+    queryKey: ["catalogo", params],
+    queryFn: () => catalogoService.page(params),
+    placeholderData: keepPreviousData,
+  });
+  const { data: conteos } = useQuery({
+    queryKey: ["catalogo", "conteos"],
+    queryFn: catalogoService.conteos,
+    staleTime: 5 * 60_000,
   });
   const { data: categorias } = useQuery({
     queryKey: ["categorias"],
@@ -62,43 +96,19 @@ function CatalogoPage() {
     queryFn: eventoService.list,
   });
 
+  // Cambiar un filtro vuelve a la primera página.
   const setFiltro = (patch: Partial<CatalogoSearch>) => {
-    navigate({ search: (prev: CatalogoSearch) => ({ ...prev, ...patch }) });
+    navigate({ search: (prev: CatalogoSearch) => ({ ...prev, page: undefined, ...patch }) });
+  };
+  const irAPagina = (n: number) => {
+    navigate({ search: (prev: CatalogoSearch) => ({ ...prev, page: n > 1 ? n : undefined }) });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const limpiar = () => navigate({ search: {} });
 
-  const filtrados = React.useMemo(() => {
-    let list = [...(productos ?? [])];
-    if (search.q) {
-      const q = search.q.toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.ProdNombre.toLowerCase().includes(q) ||
-          (p.ProdDescripcion ?? "").toLowerCase().includes(q),
-      );
-    }
-    // La subcategoría se identifica por el par (categoría, número).
-    if (search.sub && search.cat)
-      list = list.filter(
-        (p) => p.CatID === search.cat && p.SubCatID === search.sub,
-      );
-    else if (search.cat) list = list.filter((p) => p.CatID === search.cat);
-    if (search.evento)
-      list = list.filter((p) =>
-        (p.eventos ?? []).some((e) => e.EventoID === search.evento),
-      );
-    if (search.combo) list = list.filter((p) => p.EsCombo);
-    if (search.disp) list = list.filter((p) => estadoProducto(p) !== "sinStock");
-    const precio = (p: (typeof list)[number]) => p.ProdPrecioMayorista ?? p.ProdPrecio;
-    if (orden === "precio-asc") list.sort((a, b) => precio(a) - precio(b));
-    if (orden === "precio-desc") list.sort((a, b) => precio(b) - precio(a));
-    // Los que no tienen stock van al final, sin perder el orden elegido.
-    list.sort((a, b) => Number(estadoProducto(a) === "sinStock") - Number(estadoProducto(b) === "sinStock"));
-    if (orden === "nombre")
-      list.sort((a, b) => a.ProdNombre.localeCompare(b.ProdNombre));
-    return list;
-  }, [productos, search, orden]);
+  const filtrados = pagina?.items ?? [];
+  const totalResultados = pagina?.total ?? 0;
 
   const subsDeCategoria = (subcategorias ?? []).filter((s) =>
     search.cat ? s.CatID === search.cat : true,
@@ -112,13 +122,13 @@ function CatalogoPage() {
     !!search.combo ||
     !!search.disp;
 
-  const todos = productos ?? [];
-  const porCategoria = (id: number) => todos.filter((p) => p.CatID === id).length;
+  const totalCatalogo = conteos?.total;
+  const porCategoria = (id: number) => conteos?.categorias.find((c) => c.CatID === id)?.cantidad ?? 0;
   const porSub = (cat: number, sub: number) =>
-    todos.filter((p) => p.CatID === cat && p.SubCatID === sub).length;
-  const enCategoria = search.cat ? todos.filter((p) => p.CatID === search.cat) : todos;
+    conteos?.subcategorias.find((c) => c.CatID === cat && c.SubCatID === sub)?.cantidad ?? 0;
+  // El conteo por evento es de todo el catálogo: con una categoría elegida no se muestra.
   const porEvento = (id: number) =>
-    enCategoria.filter((p) => (p.eventos ?? []).some((e) => e.EventoID === id)).length;
+    search.cat ? null : (conteos?.eventos.find((e) => e.EventoID === id)?.cantidad ?? 0);
   const eventoActivo = (eventos ?? []).find((e) => e.EventoID === search.evento);
 
   const ordenar = (
@@ -180,7 +190,7 @@ function CatalogoPage() {
             onClick={() => setFiltro({ cat: undefined, sub: undefined })}
             className={chip(!search.cat)}
           >
-            Todo <span className="opacity-60">{todos.length}</span>
+            Todo {totalCatalogo !== undefined ? <span className="opacity-60">{totalCatalogo}</span> : null}
           </button>
           {(categorias ?? []).map((c) => (
             <button
@@ -233,7 +243,7 @@ function CatalogoPage() {
                   className={chip(activo, true)}
                 >
                   {e.EventoNombre}
-                  {activo ? <X className="size-3.5" /> : <span className="opacity-60">{porEvento(e.EventoID)}</span>}
+                  {activo ? <X className="size-3.5" /> : porEvento(e.EventoID) !== null ? <span className="opacity-60">{porEvento(e.EventoID)}</span> : null}
                 </button>
               );
             })}
@@ -252,7 +262,7 @@ function CatalogoPage() {
             label="Solo con stock"
           />
           <p className="ml-auto text-muted-foreground" aria-live="polite">
-            {filtrados.length} {filtrados.length === 1 ? "producto" : "productos"}
+            {totalResultados} {totalResultados === 1 ? "producto" : "productos"}
             {eventoActivo ? (
               <>
                 {" "}para <b className="text-foreground">{eventoActivo.EventoNombre}</b>
@@ -294,11 +304,24 @@ function CatalogoPage() {
             </Button>
           </EmptyState>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
-            {filtrados.map((p, i) => (
-              <ProductCard key={p.ProdID} producto={p} index={i} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+              {filtrados.map((p, i) => (
+                <ProductCard key={p.ProdID} producto={p} index={i} />
+              ))}
+            </div>
+            {pagina ? (
+              <Paginador
+                className="mt-8"
+                page={pagina.page}
+                totalPages={pagina.totalPages}
+                total={pagina.total}
+                pageSize={pagina.pageSize}
+                onChange={irAPagina}
+                nombre="productos"
+              />
+            ) : null}
+          </>
         )}
       </div>
 

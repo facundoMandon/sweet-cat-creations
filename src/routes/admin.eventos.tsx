@@ -20,7 +20,7 @@ function AdminEventos() {
     queryFn: eventoService.list,
   });
   const { data: productos } = useQuery({
-    queryKey: ["productos"],
+    queryKey: ["productos", "todos"],
     queryFn: productService.list,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["eventos"] });

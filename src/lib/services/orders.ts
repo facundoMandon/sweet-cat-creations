@@ -1,4 +1,4 @@
-import { api, unwrap, unwrapList } from '../api-client'
+import { api, limpiarParams, unwrap, unwrapList, unwrapPage, type Pagina, type PaginaParams } from '../api-client'
 import type { Pedido, PedidoEstado, CartItem, Produccion } from '../types'
 
 export interface CheckoutInput {
@@ -11,6 +11,14 @@ export interface CheckoutInput {
   PedidoLng?: number | null
   PedidoPlaceID?: string | null
   PedidoReferencias?: string | null
+}
+
+export interface ResumenPedidos {
+  pedidosPorEstado: { estadoId: number; estado: string; cantidad: number }[]
+  clientes: number
+  productosActivos: number
+  mes?: { desde: string; hasta: string; pedidos: number; ingresos: number }
+  manana?: { fecha: string; entregas: number }
 }
 
 export interface ReglasEntrega {
@@ -30,16 +38,16 @@ export const orderService = {
     return unwrap<ReglasEntrega>(data)
   },
 
-  async list(): Promise<Pedido[]> {
-    const { data } = await api.get('/pedidos', { params: { pageSize: 200 } })
-    return unwrapList<Pedido>(data)
+  /** Una página de pedidos. Filtros: estadoId, clienteId, q, desde, hasta, sort (fecha|creacion|total|id). */
+  async page(params: PaginaParams): Promise<Pagina<Pedido>> {
+    const { data } = await api.get('/pedidos', { params: limpiarParams(params) })
+    return unwrapPage<Pedido>(data, params)
   },
 
-  async listByCliente(clienteId: number): Promise<Pedido[]> {
-    const { data } = await api.get('/pedidos', {
-      params: { clienteId, pageSize: 200 },
-    })
-    return unwrapList<Pedido>(data)
+  /** Conteos por estado, ingresos del mes y entregas de mañana (admin). */
+  async resumen(): Promise<ResumenPedidos> {
+    const { data } = await api.get('/pedidos/resumen')
+    return unwrap<ResumenPedidos>(data)
   },
 
   async get(id: number): Promise<Pedido> {

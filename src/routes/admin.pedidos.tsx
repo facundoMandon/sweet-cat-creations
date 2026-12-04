@@ -1,6 +1,6 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MapPin, MessageCircle, MessageSquare, Navigation } from "lucide-react";
 import { orderService, pedidoEstadoService } from "@/lib/services/orders";
 import type { Pedido } from "@/lib/types";
@@ -36,44 +36,53 @@ function AdminPedidos() {
   const { toast } = useToast();
   const [detalle, setDetalle] = React.useState<Pedido | null>(null);
 
-  const { data: pedidos, isLoading } = useQuery({
-    queryKey: ["pedidos"],
-    queryFn: orderService.list,
-  });
   const { data: estados } = useQuery({
     queryKey: ["pedidoEstados"],
     queryFn: pedidoEstadoService.list,
+  });
+  const { data: resumen } = useQuery({
+    queryKey: ["pedidos", "resumen"],
+    queryFn: orderService.resumen,
   });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["pedidos"] });
 
   // Pestañas por estado (de la base) + "Todos". Arranca en Pendiente.
   const [tab, setTab] = React.useState<number | "todos" | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [busqueda, setBusqueda] = React.useState("");
   const idPendiente = (estados ?? []).find(
     (e) => tonoEstadoPedido(e.PedidoEstadoDescripcion) === "warning",
   )?.PedidoEstadoID;
   const tabActiva = tab ?? idPendiente ?? "todos";
-  const lista = pedidos ?? [];
-  const filas = React.useMemo(() => {
-    const base = tabActiva === "todos" ? lista : lista.filter((p) => p.PedidoEstadoID === tabActiva);
-    const asc = tabActiva !== "todos" && tabActiva === idPendiente;
-    return [...base].sort((a, b) => {
-      const d = String(a.PedidoFechaEntrega).localeCompare(String(b.PedidoFechaEntrega));
-      return asc ? d : -d;
-    });
-  }, [lista, tabActiva, idPendiente]);
+  const esPendiente = tabActiva !== "todos" && tabActiva === idPendiente;
+  // Pendientes: la entrega más próxima primero. El resto: lo último cargado primero.
+  const params = {
+    page,
+    pageSize: 10,
+    estadoId: tabActiva === "todos" ? undefined : tabActiva,
+    q: busqueda,
+    sort: esPendiente ? "fecha" : "creacion",
+    order: esPendiente ? ("asc" as const) : ("desc" as const),
+  };
+  const { data: pagina, isLoading } = useQuery({
+    queryKey: ["pedidos", "pagina", params],
+    queryFn: () => orderService.page(params),
+    enabled: estados !== undefined,
+    placeholderData: keepPreviousData,
+  });
+  const cantidadDe = (id: number | "todos") =>
+    id === "todos"
+      ? (resumen?.pedidosPorEstado ?? []).reduce((n, e) => n + e.cantidad, 0)
+      : resumen?.pedidosPorEstado.find((e) => e.estadoId === id)?.cantidad;
 
   // Link desde el calendario: /admin/pedidos?pedido=12 abre el detalle.
   React.useEffect(() => {
-    if (!pedidos?.length || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
     const id = Number(new URLSearchParams(window.location.search).get("pedido"));
     if (!id) return;
-    const p = pedidos.find((x) => x.PedidoID === id);
-    if (p) {
-      setTab("todos");
-      setDetalle(p);
-    }
-  }, [pedidos]);
+    orderService.get(id).then(setDetalle).catch(() => toast(`No se encontró el pedido #${id}`, "warning"));
+  }, [toast]);
 
   const hoy = toYmd(new Date());
   const manana = (() => {
@@ -214,8 +223,24 @@ function AdminPedidos() {
       <DataTable
         title="Pedidos"
         description="Filtrá por estado y cambialo tocando el badge de color. Los recordatorios del calendario se actualizan solos."
-        rows={filas}
-        emptyText="No hay pedidos en este estado."
+        rows={pagina?.items ?? []}
+        itemName="pedidos"
+        pagination={
+          pagina
+            ? {
+                page: pagina.page,
+                totalPages: pagina.totalPages,
+                total: pagina.total,
+                pageSize: pagina.pageSize,
+                onChange: setPage,
+              }
+            : undefined
+        }
+        onSearch={(q) => {
+          setBusqueda(q);
+          setPage(1);
+        }}
+        emptyText={busqueda ? "Ningún pedido coincide con la búsqueda." : "No hay pedidos en este estado."}
         toolbar={
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filtrar por estado">
             {[
@@ -223,14 +248,17 @@ function AdminPedidos() {
               { id: "todos" as const, label: "Todos" },
             ].map((t) => {
               const activo = tabActiva === t.id;
-              const n = t.id === "todos" ? lista.length : lista.filter((p) => p.PedidoEstadoID === t.id).length;
+              const n = cantidadDe(t.id);
               return (
                 <button
                   key={String(t.id)}
                   type="button"
                   role="tab"
                   aria-selected={activo}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => {
+                    setTab(t.id);
+                    setPage(1);
+                  }}
                   className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-extrabold transition ${
                     activo
                       ? "bg-foreground text-background"
@@ -238,23 +266,17 @@ function AdminPedidos() {
                   }`}
                 >
                   {t.label}
-                  <span className={`rounded-full px-1.5 text-xs ${activo ? "bg-background/20" : "bg-muted"}`}>{n}</span>
+                  {n !== undefined ? (
+                    <span className={`rounded-full px-1.5 text-xs ${activo ? "bg-background/20" : "bg-muted"}`}>{n}</span>
+                  ) : null}
                 </button>
               );
             })}
           </div>
         }
         columns={columns}
-        loading={isLoading}
+        loading={isLoading || estados === undefined}
         getRowId={(p) => p.PedidoID}
-        searchFn={(p, q) =>
-          String(p.PedidoID).includes(q) ||
-          `${p.cliente?.ClienteNombre ?? ""} ${p.cliente?.ClienteApellido ?? ""}`
-            .toLowerCase()
-            .includes(q) ||
-          (p.cliente?.ClienteTelefono ?? "").toLowerCase().includes(q)
-        }
-
         canDelete={(p) => tonoEstadoPedido(nombreEstadoPedido(p, estados)) === "muted"}
         onDelete={async (p) => {
           await orderService.remove(p.PedidoID);

@@ -61,3 +61,54 @@ export function unwrapList<T>(payload: unknown): T[] {
   const data = unwrap<T[]>(payload);
   return Array.isArray(data) ? data : [];
 }
+
+/** Una página de un listado: `{ data, meta }` del servidor. */
+export interface Pagina<T> {
+  items: T[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+}
+
+export interface PaginaParams {
+  page?: number | undefined
+  pageSize?: number | undefined
+  q?: string | undefined
+  sort?: string | undefined
+  order?: 'asc' | 'desc' | undefined
+  [extra: string]: string | number | boolean | undefined
+}
+
+export function unwrapPage<T>(payload: unknown, pedido: PaginaParams = {}): Pagina<T> {
+  const items = unwrapList<T>(payload)
+  const meta = (payload as { meta?: Partial<Omit<Pagina<T>, 'items'>> } | null)?.meta ?? {}
+  const pageSize = meta.pageSize ?? pedido.pageSize ?? (items.length || 1)
+  const total = meta.total ?? items.length
+  return {
+    items,
+    page: meta.page ?? pedido.page ?? 1,
+    pageSize,
+    total,
+    totalPages: meta.totalPages ?? Math.max(1, Math.ceil(total / pageSize)),
+  }
+}
+
+/** Quita los filtros vacíos para no mandar `q=` o `estadoId=undefined`. */
+export function limpiarParams(params: PaginaParams): PaginaParams {
+  return Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''),
+  ) as PaginaParams
+}
+
+/** Trae todas las páginas de un listado (para selectores, no para grillas). */
+export async function traerTodo<T>(url: string, params: PaginaParams = {}): Promise<T[]> {
+  const out: T[] = []
+  for (let page = 1; page <= 50; page++) {
+    const { data } = await api.get(url, { params: limpiarParams({ ...params, page, pageSize: 100 }) })
+    const p = unwrapPage<T>(data)
+    out.push(...p.items)
+    if (page >= p.totalPages) break
+  }
+  return out
+}

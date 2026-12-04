@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { CatLoader, EmptyState } from "@/components/cat-loader";
 import { useToast } from "@/components/ui/toast";
+import { Paginador } from "@/components/ui/paginador";
+import { useDebounced } from "@/hooks/use-debounced";
 import { parseApiError } from "@/lib/errors";
 
 export interface Column<T> {
@@ -36,6 +38,10 @@ export function DataTable<T>({
   toolbar,
   headerActions,
   canDelete,
+  pagination,
+  onSearch,
+  pageSize = 10,
+  itemName,
   emptyText = "Todavía no hay datos para mostrar acá.",
 }: {
   title: string;
@@ -55,6 +61,22 @@ export function DataTable<T>({
   createLabel?: string;
   /** Filtros extra (por ejemplo, pestañas de estado) al lado del buscador. */
   toolbar?: React.ReactNode;
+  /**
+   * Paginado del servidor: `rows` ya es la página actual. Sin esto, la tabla
+   * pagina sola de a `pageSize` filas.
+   */
+  pagination?: {
+    page: number;
+    totalPages: number;
+    total: number;
+    pageSize: number;
+    onChange: (page: number) => void;
+  } | undefined;
+  /** Búsqueda del lado del servidor (se llama 300 ms después de dejar de tipear). */
+  onSearch?: ((query: string) => void) | undefined;
+  pageSize?: number | undefined;
+  /** "pedidos", "productos"… para el texto del paginado. */
+  itemName?: string | undefined;
   /** Si se pasa, sólo muestra el botón de borrar en las filas que lo permiten. */
   canDelete?: (row: T) => boolean;
   /** Botones extra del encabezado, a la izquierda del botón de alta. */
@@ -67,7 +89,39 @@ export function DataTable<T>({
   const [editing, setEditing] = React.useState<T | null>(null);
   const [deleting, setDeleting] = React.useState<T | null>(null);
 
-  const filtered = query && searchFn ? rows.filter((r) => searchFn(r, query.toLowerCase())) : rows;
+  const filtered =
+    query && searchFn && !onSearch ? rows.filter((r) => searchFn(r, query.toLowerCase())) : rows;
+
+  // Búsqueda en el servidor, con un respiro mientras se tipea.
+  const buscado = useDebounced(query, 300);
+  const onSearchRef = React.useRef(onSearch);
+  onSearchRef.current = onSearch;
+  const primera = React.useRef(true);
+  React.useEffect(() => {
+    if (primera.current) {
+      primera.current = false;
+      return;
+    }
+    onSearchRef.current?.(buscado.trim());
+  }, [buscado]);
+
+  // Paginado local cuando el servidor no pagina.
+  const [paginaLocal, setPaginaLocal] = React.useState(1);
+  const totalLocal = Math.max(1, Math.ceil(filtered.length / pageSize));
+  React.useEffect(() => setPaginaLocal(1), [query]);
+  React.useEffect(() => {
+    if (paginaLocal > totalLocal) setPaginaLocal(totalLocal);
+  }, [paginaLocal, totalLocal]);
+  const visibles = pagination
+    ? filtered
+    : filtered.slice((paginaLocal - 1) * pageSize, paginaLocal * pageSize);
+  const pag = pagination ?? {
+    page: paginaLocal,
+    totalPages: totalLocal,
+    total: filtered.length,
+    pageSize,
+    onChange: setPaginaLocal,
+  };
 
   const abrirNuevo = () => {
     setEditing(null);
@@ -102,10 +156,10 @@ export function DataTable<T>({
         </div>
       </header>
 
-      {searchFn || toolbar ? (
+      {searchFn || onSearch || toolbar ? (
         <div className="flex flex-wrap items-center gap-3">
           {toolbar}
-          {searchFn ? (
+          {searchFn || onSearch ? (
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -154,7 +208,7 @@ export function DataTable<T>({
               </thead>
               <tbody>
                 <AnimatePresence initial={false}>
-                  {filtered.map((row) => (
+                  {visibles.map((row) => (
                     <motion.tr
                       key={getRowId(row)}
                       layout
@@ -202,6 +256,18 @@ export function DataTable<T>({
           </div>
         )}
       </div>
+
+      <Paginador
+        page={pag.page}
+        totalPages={pag.totalPages}
+        total={pag.total}
+        pageSize={pag.pageSize}
+        onChange={(n) => {
+          pag.onChange(n);
+          if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        nombre={itemName}
+      />
 
       {renderForm ? (
         <Modal

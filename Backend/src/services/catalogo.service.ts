@@ -35,7 +35,7 @@ export async function getCategoria(id: number) {
 export async function createCategoria(body: Record<string, unknown>) {
   const CatDescripcion = requiredString(body["CatDescripcion"], "CatDescripcion", 100);
   const existe = await Categoria.findOne({ where: { CatDescripcion } });
-  if (existe) throw conflict("Ya existe una categoría con esa descripción");
+  if (existe) throw conflict("Ya existe una categoría con esa descripción", { field: "CatDescripcion" });
   return toJSON(await Categoria.create({ CatDescripcion } as never));
 }
 
@@ -46,7 +46,7 @@ export async function updateCategoria(id: number, body: Record<string, unknown>)
   const dup = await Categoria.findOne({
     where: { CatDescripcion, CatID: { [Op.ne]: id } },
   });
-  if (dup) throw conflict("Ya existe una categoría con esa descripción");
+  if (dup) throw conflict("Ya existe una categoría con esa descripción", { field: "CatDescripcion" });
   await row.update({ CatDescripcion });
   return toJSON(row);
 }
@@ -119,7 +119,7 @@ export async function createSubCategoria(body: Record<string, unknown>) {
       where: { CatID, SubCatDescripcion },
       transaction,
     });
-    if (dup) throw conflict("Ya existe una subcategoría con esa descripción en la categoría");
+    if (dup) throw conflict("Ya existe una subcategoría con esa descripción en la categoría", { field: "SubCatDescripcion" });
 
     const SubCatID = await nextSubCatID(CatID, transaction);
     const creada = await SubCategoria.create(
@@ -163,7 +163,7 @@ export async function updateSubCategoria(
       },
       transaction,
     });
-    if (dup) throw conflict("Ya existe una subcategoría con esa descripción en la categoría");
+    if (dup) throw conflict("Ya existe una subcategoría con esa descripción en la categoría", { field: "SubCatDescripcion" });
 
     // Mismo padre: sólo cambia la descripción.
     if (nuevoCatID === catId) {
@@ -216,7 +216,7 @@ export async function getEvento(id: number) {
 export async function createEvento(body: Record<string, unknown>) {
   const EventoNombre = requiredString(body["EventoNombre"], "EventoNombre", 100);
   const existe = await Evento.findOne({ where: { EventoNombre } });
-  if (existe) throw conflict("Ya existe un evento con ese nombre");
+  if (existe) throw conflict("Ya existe un evento con ese nombre", { field: "EventoNombre" });
   return toJSON(await Evento.create({ EventoNombre } as never));
 }
 

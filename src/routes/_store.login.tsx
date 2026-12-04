@@ -5,9 +5,10 @@ import { LogIn, UserPlus } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { GoogleSignInButton } from "@/components/google-signin-button";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
+import { Field, InlineAlert, Input } from "@/components/ui/field";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
+import { useFormErrors, reglas } from "@/hooks/use-form-errors";
 import { brand, content, seoMeta } from "@/config";
 
 interface LoginSearch {
@@ -38,30 +39,47 @@ function LoginPage() {
   const [error, setError] = React.useState("");
   const [cargando, setCargando] = React.useState(false);
 
-  const validarRegistro = (): string | null => {
-    if (!nombre.trim()) return "Ingresá tu nombre";
-    if (!apellido.trim() || apellido.trim().length > 50)
-      return "Ingresá tu apellido (máx. 50 caracteres)";
-    if (!telefono.trim()) return "Ingresá tu teléfono";
-    if (!/^[\d\s+()-]{6,50}$/.test(telefono.trim()))
-      return "El teléfono sólo puede tener números, espacios, + y -";
-    if (!direccion.trim()) return "Ingresá tu dirección";
-    if (direccion.trim().length > 250)
-      return "La dirección no puede superar los 250 caracteres";
-    if (password.length < 6) return "La contraseña debe tener al menos 6 caracteres";
-    return null;
-  };
+  const { formRef, errors, setErrors, validate, handleError, props } = useFormErrors();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (modo === "registro") {
-      const invalido = validarRegistro();
-      if (invalido) {
-        setError(invalido);
-        return;
-      }
-    }
+    const registro = modo === "registro";
+    const ok = validate({
+      nombre: () => (registro ? reglas.requerido(nombre, "Ingresá tu nombre.") : null),
+      apellido: () =>
+        !registro
+          ? null
+          : !apellido.trim()
+            ? "Ingresá tu apellido."
+            : apellido.trim().length > 50
+              ? "Máximo 50 caracteres."
+              : null,
+      email: () => reglas.requerido(email, "Ingresá tu correo.") || reglas.email(email),
+      password: () =>
+        !password
+          ? "Ingresá tu contraseña."
+          : registro && password.length < 6
+            ? "La contraseña debe tener al menos 6 caracteres."
+            : null,
+      telefono: () =>
+        !registro
+          ? null
+          : !telefono.trim()
+            ? "Ingresá tu teléfono."
+            : !/^[\d\s+()-]{6,50}$/.test(telefono.trim())
+              ? "Sólo números, espacios, + y - (mínimo 6)."
+              : null,
+      direccion: () =>
+        !registro
+          ? null
+          : !direccion.trim()
+            ? "Ingresá tu dirección."
+            : direccion.trim().length > 250
+              ? "Máximo 250 caracteres."
+              : null,
+    });
+    if (!ok) return;
     setCargando(true);
     try {
       const usuario =
@@ -75,12 +93,13 @@ function LoginPage() {
               telefono: telefono.trim(),
               direccion: direccion.trim(),
             });
-      toast(`¡Hola, ${usuario.nombre}!`);
+      toast(`¡Hola, ${usuario.nombre}!`, "success");
       if (usuario.rol === "admin") navigate({ to: "/admin" });
       else if (next === "/pedidos") navigate({ to: "/pedidos" });
       else navigate({ to: "/" });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos ingresar");
+      const apiError = handleError(err);
+      if (!apiError.field) setError(apiError.message);
     } finally {
       setCargando(false);
     }
@@ -91,12 +110,12 @@ function LoginPage() {
     setCargando(true);
     try {
       const usuario = await loginWithGoogle(credential);
-      toast(`¡Hola, ${usuario.nombre}!`);
+      toast(`¡Hola, ${usuario.nombre}!`, "success");
       if (usuario.rol === "admin") navigate({ to: "/admin" });
       else if (next === "/pedidos") navigate({ to: "/pedidos" });
       else navigate({ to: "/" });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos ingresar con Google");
+      setError(handleError(err).message);
     } finally {
       setCargando(false);
     }
@@ -134,6 +153,7 @@ function LoginPage() {
                   onClick={() => {
                     setModo(m);
                     setError("");
+                    setErrors({});
                   }}
                   className={`rounded-full py-2 font-display text-sm font-bold transition-colors ${
                     modo === m
@@ -146,19 +166,21 @@ function LoginPage() {
               ))}
             </div>
 
-            <form onSubmit={submit} className="flex flex-col gap-4">
+            <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-4">
               {modo === "registro" ? (
                 <>
-                  <Field label="Nombre" htmlFor="nombre">
+                  <Field label="Nombre" htmlFor="nombre" required error={errors["nombre"]}>
                     <Input
+                      {...props("nombre")}
                       id="nombre"
                       value={nombre}
                       onChange={(e) => setNombre(e.target.value)}
                       placeholder="Sofía"
                     />
                   </Field>
-                  <Field label="Apellido" htmlFor="apellido">
+                  <Field label="Apellido" htmlFor="apellido" required error={errors["apellido"]}>
                     <Input
+                      {...props("apellido")}
                       id="apellido"
                       value={apellido}
                       maxLength={50}
@@ -168,8 +190,9 @@ function LoginPage() {
                   </Field>
                 </>
               ) : null}
-              <Field label="Correo" htmlFor="email">
+              <Field label="Correo" htmlFor="email" required error={errors["email"]}>
                 <Input
+                  {...props("email")}
                   id="email"
                   type="email"
                   value={email}
@@ -177,8 +200,9 @@ function LoginPage() {
                   placeholder="tu@email.com"
                 />
               </Field>
-              <Field label="Contraseña" htmlFor="password">
+              <Field label="Contraseña" htmlFor="password" required error={errors["password"]}>
                 <Input
+                  {...props("password")}
                   id="password"
                   type="password"
                   value={password}
@@ -188,8 +212,9 @@ function LoginPage() {
               </Field>
               {modo === "registro" ? (
                 <>
-                  <Field label="Teléfono" htmlFor="telefono">
+                  <Field label="Teléfono" htmlFor="telefono" required error={errors["telefono"]}>
                     <Input
+                      {...props("telefono")}
                       id="telefono"
                       type="tel"
                       value={telefono}
@@ -201,9 +226,12 @@ function LoginPage() {
                   <Field
                     label="Dirección"
                     htmlFor="direccion"
+                    required
+                    error={errors["direccion"]}
                     hint="La usamos como dirección de envío por defecto; podés cambiarla en cada pedido."
                   >
                     <Input
+                      {...props("direccion")}
                       id="direccion"
                       value={direccion}
                       maxLength={250}
@@ -215,11 +243,7 @@ function LoginPage() {
               ) : null}
 
 
-              {error ? (
-                <p className="rounded-xl bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive">
-                  {error}
-                </p>
-              ) : null}
+              {error ? <InlineAlert variant="danger">{error}</InlineAlert> : null}
 
               <Button type="submit" size="lg" disabled={cargando}>
                 {modo === "login" ? <LogIn /> : <UserPlus />}

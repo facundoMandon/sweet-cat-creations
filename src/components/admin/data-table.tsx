@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { CatLoader, EmptyState } from "@/components/cat-loader";
+import { useToast } from "@/components/ui/toast";
+import { parseApiError } from "@/lib/errors";
 
 export interface Column<T> {
   key: string;
@@ -48,6 +50,7 @@ export function DataTable<T>({
   }) => React.ReactNode;
   createLabel?: string;
 }) {
+  const { toast } = useToast();
   const [query, setQuery] = React.useState("");
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<T | null>(null);
@@ -206,8 +209,13 @@ export function DataTable<T>({
           <Button
             variant="destructive"
             onClick={async () => {
-              if (deleting && onDelete) await onDelete(deleting);
-              setDeleting(null);
+              try {
+                if (deleting && onDelete) await onDelete(deleting);
+              } catch (err) {
+                toast(parseApiError(err).message, "danger");
+              } finally {
+                setDeleting(null);
+              }
             }}
           >
             <Trash2 /> Eliminar

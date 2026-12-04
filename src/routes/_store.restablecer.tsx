@@ -4,7 +4,8 @@ import { motion } from "framer-motion";
 import { KeyRound } from "lucide-react";
 import { authService } from "@/lib/services/auth";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
+import { Field, InlineAlert, Input } from "@/components/ui/field";
+import { parseApiError } from "@/lib/errors";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { seoMeta } from "@/config";
@@ -52,9 +53,7 @@ function RestablecerPage() {
       toast(msg);
       navigate({ to: "/login", search: {} });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "No pudimos actualizar la contraseña",
-      );
+      setError(parseApiError(err).message);
     } finally {
       setCargando(false);
     }
@@ -113,11 +112,7 @@ function RestablecerPage() {
                   />
                 </Field>
 
-                {error ? (
-                  <p className="rounded-xl bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive">
-                    {error}
-                  </p>
-                ) : null}
+                {error ? <InlineAlert variant="danger">{error}</InlineAlert> : null}
 
                 <Button type="submit" size="lg" disabled={cargando}>
                   <KeyRound />

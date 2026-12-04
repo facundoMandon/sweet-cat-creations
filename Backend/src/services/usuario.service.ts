@@ -122,7 +122,7 @@ export async function createUsuario(
       : optionalString(body["direccion"] ?? body["ClienteDireccion"], "direccion", 250);
 
   if (await findByEmail(email)) {
-    throw conflict("Ya existe un usuario con ese email");
+    throw conflict("Ya existe un usuario con ese email", { field: "email" });
   }
 
   const usuarioId = await sequelize.transaction(async (t) => {
@@ -222,7 +222,7 @@ export async function updateUsuario(
     const dup = await Usuario.findOne({
       where: { UsuarioEmail: email, UsuarioID: { [Op.ne]: id } },
     });
-    if (dup) throw conflict("Ya existe un usuario con ese email");
+    if (dup) throw conflict("Ya existe un usuario con ese email", { field: "email" });
     data["UsuarioEmail"] = email;
   }
 

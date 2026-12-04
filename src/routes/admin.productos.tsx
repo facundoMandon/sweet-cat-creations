@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
+import { useFormErrors, reglas } from "@/hooks/use-form-errors";
 import { cloudinaryUrl } from "@/lib/cloudinary";
 import { AjustePrecios } from "@/components/admin/ajuste-precios";
 import { BackupProductos } from "@/components/admin/backup-productos";
@@ -132,7 +133,7 @@ function AdminProductos() {
       searchFn={(p, q) => p.ProdNombre.toLowerCase().includes(q)}
       onDelete={async (p) => {
         await productService.remove(p.ProdID);
-        toast("Producto eliminado");
+        toast("Producto eliminado", "success");
         refresh();
       }}
       renderForm={({ row, close }) => (
@@ -192,6 +193,7 @@ function ProductoForm({
     itemIds: (producto?.itemsCombo ?? []).map((p) => p.ProdID),
   });
   const [guardando, setGuardando] = React.useState(false);
+  const { formRef, errors, validate, handleError, props } = useFormErrors();
 
   /** Subcategorías de la categoría elegida (dependen una de la otra). */
   const subcatsDeCategoria = React.useMemo(
@@ -215,35 +217,57 @@ function ProductoForm({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const ok = validate({
+      ProdNombre: () => reglas.requerido(form.ProdNombre, "Poné un nombre al producto."),
+      ProdPrecio: () => reglas.positivo(form.ProdPrecio, "El precio minorista tiene que ser mayor a 0."),
+      ProdPrecioMayorista: () =>
+        form.ProdPrecioMayorista == null
+          ? null
+          : reglas.positivo(form.ProdPrecioMayorista, "El precio mayorista tiene que ser mayor a 0 (o dejalo vacío)."),
+      CatID: () => (categorias.length === 0 ? "Primero creá una categoría en Catálogo." : null),
+      SubCatID: () =>
+        subcatsDeCategoria.some((s) => s.SubCatID === form.SubCatID)
+          ? null
+          : "Esta categoría no tiene subcategorías: creá una en Catálogo.",
+      itemIds: () =>
+        form.EsCombo && !(form.itemIds ?? []).length
+          ? "Elegí al menos un producto para el combo."
+          : null,
+    });
+    if (!ok) return;
     setGuardando(true);
     try {
       if (producto) await productService.update(producto.ProdID, form);
       else await productService.create(form);
-      toast(producto ? "Producto actualizado" : "Producto creado");
+      toast(producto ? "Producto actualizado" : "Producto creado", "success");
       onSaved();
+    } catch (err) {
+      handleError(err);
     } finally {
       setGuardando(false);
     }
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <Field label="Nombre">
+    <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <Field label="Nombre" required error={errors["ProdNombre"]}>
         <Input
+          {...props("ProdNombre")}
           value={form.ProdNombre}
           onChange={(e) => set("ProdNombre", e.target.value)}
-          required
         />
       </Field>
-      <Field label="Descripción">
+      <Field label="Descripción" error={errors["ProdDescripcion"]}>
         <Textarea
+          {...props("ProdDescripcion")}
           value={form.ProdDescripcion ?? ""}
           onChange={(e) => set("ProdDescripcion", e.target.value)}
         />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Precio minorista">
+        <Field label="Precio minorista" required error={errors["ProdPrecio"]}>
           <Input
+            {...props("ProdPrecio")}
             type="number"
             min={0}
             step="0.01"
@@ -251,8 +275,9 @@ function ProductoForm({
             onChange={(e) => set("ProdPrecio", Number(e.target.value))}
           />
         </Field>
-        <Field label="Precio mayorista (opcional)">
+        <Field label="Precio mayorista (opcional)" error={errors["ProdPrecioMayorista"]}>
           <Input
+            {...props("ProdPrecioMayorista")}
             type="number"
             min={0}
             step="0.01"
@@ -266,8 +291,9 @@ function ProductoForm({
             }
           />
         </Field>
-        <Field label="Estado">
+        <Field label="Estado" required error={errors["ProdEstadoID"]}>
           <Select
+            {...props("ProdEstadoID")}
             value={form.ProdEstadoID}
             onChange={(e) => set("ProdEstadoID", Number(e.target.value))}
           >
@@ -278,8 +304,9 @@ function ProductoForm({
             ))}
           </Select>
         </Field>
-        <Field label="Categoría">
+        <Field label="Categoría" required error={errors["CatID"]}>
           <Select
+            {...props("CatID")}
             value={form.CatID}
             onChange={(e) => {
               const cat = Number(e.target.value);
@@ -302,11 +329,14 @@ function ProductoForm({
         </Field>
         <Field
           label="Subcategoría"
+          required
+          error={errors["SubCatID"]}
           {...(subcatsDeCategoria.length === 0
             ? { hint: "Esta categoría todavía no tiene subcategorías." }
             : {})}
         >
           <Select
+            {...props("SubCatID")}
             value={form.SubCatID}
             onChange={(e) => set("SubCatID", Number(e.target.value))}
             disabled={subcatsDeCategoria.length === 0}
@@ -356,8 +386,13 @@ function ProductoForm({
         <Field
           label="Productos incluidos"
           hint="Elegí los productos que componen este combo."
+          error={errors["itemIds"]}
         >
-          <div className="max-h-44 overflow-y-auto rounded-2xl border-2 border-input p-3">
+          <div
+            tabIndex={-1}
+            {...props("itemIds")}
+            className="max-h-44 overflow-y-auto rounded-2xl border-2 border-input p-3 outline-none aria-[invalid=true]:border-destructive"
+          >
             {productos
               .filter((p) => !p.EsCombo && p.ProdID !== producto?.ProdID)
               .map((p) => (
@@ -378,7 +413,7 @@ function ProductoForm({
         </Field>
       ) : null}
 
-      <Field label="Imagen" hint="Lo último: subí la foto del producto.">
+      <Field label="Imagen" hint="Lo último: subí la foto del producto." error={errors["ProdImg"]}>
         <ImageUploader
           imageUrl={form.ProdImg}
           publicId={form.ProdImgPublicId}

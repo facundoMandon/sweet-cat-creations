@@ -43,6 +43,14 @@ export interface BrandConfig {
     email: string;
     /** Dirección física o zona de cobertura (opcional). */
     address?: string;
+    /**
+     * Retiro en el local. Sin `address`, al cliente se le dice que la
+     * dirección se la pasan por WhatsApp (útil si es una casa particular).
+     */
+    pickup?: {
+      address?: string;
+      hours?: string;
+    };
   };
 
   social: SocialLink[];

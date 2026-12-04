@@ -2,7 +2,7 @@ import * as React from "react";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, MapPin, MessageCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, MapPin, MessageCircle, Store, Truck } from "lucide-react";
 import { useCart } from "@/context/cart-context";
 import { useAuth } from "@/context/auth-context";
 import { orderService } from "@/lib/services/orders";
@@ -103,6 +103,9 @@ function CheckoutPage() {
   const [telefono, setTelefono] = React.useState(usuario?.telefono ?? "");
   const [ubicacion, setUbicacion] = React.useState<Ubicacion>(ubicacionVacia);
   const [usarGuardada, setUsarGuardada] = React.useState(true);
+  const [modalidad, setModalidad] = React.useState<"envio" | "retiro">("envio");
+  const retira = modalidad === "retiro";
+  const retiro = brand.contact.pickup;
   const [fecha, setFecha] = React.useState("");
   const [enviando, setEnviando] = React.useState(false);
   const [pedidoId, setPedidoId] = React.useState<number | null>(null);
@@ -151,7 +154,7 @@ function CheckoutPage() {
             ? "Sólo números, espacios, + y - (mínimo 6)."
             : null,
       direccion: () =>
-        reglas.requerido(direccionEnvio, "Elegí o escribí la dirección de entrega."),
+        retira ? null : reglas.requerido(direccionEnvio, "Elegí o escribí la dirección de entrega."),
       PedidoFechaEntrega: () =>
         !fecha
           ? "Elegí el día de entrega."
@@ -169,7 +172,9 @@ function CheckoutPage() {
         lng: null,
         placeId: null,
       };
-      if (!usarGuardada && tieneCoordenadas(ubicacion)) {
+      if (retira) {
+        // Retira en el local: no hace falta ubicar nada.
+      } else if (!usarGuardada && tieneCoordenadas(ubicacion)) {
         punto = {
           lat: ubicacion.lat,
           lng: ubicacion.lng,
@@ -189,10 +194,14 @@ function CheckoutPage() {
         const cliente = await clientService.create({
           ClienteNombre: nombre,
           ClienteTelefono: telefono,
-          ClienteDireccion: direccionEnvio,
-          ClienteLat: punto.lat,
-          ClienteLng: punto.lng,
-          ClientePlaceID: punto.placeId,
+          ...(retira
+            ? {}
+            : {
+                ClienteDireccion: direccionEnvio,
+                ClienteLat: punto.lat,
+                ClienteLng: punto.lng,
+                ClientePlaceID: punto.placeId,
+              }),
         });
         clienteId = cliente.ClienteID;
       } else {
@@ -200,8 +209,8 @@ function CheckoutPage() {
         await clientService.update(clienteId, {
           ClienteNombre: nombre,
           ClienteTelefono: telefono,
-          ClienteDireccion: direccionGuardada || direccionEnvio,
-          ...(direccionGuardada
+          ...(retira && !direccionGuardada ? {} : { ClienteDireccion: direccionGuardada || direccionEnvio }),
+          ...(direccionGuardada || retira
             ? {}
             : {
                 ClienteLat: punto.lat,
@@ -214,11 +223,16 @@ function CheckoutPage() {
         ClienteID: clienteId,
         PedidoFechaEntrega: fecha,
         items,
-        PedidoDireccion: direccionEnvio.trim(),
-        PedidoLat: punto.lat,
-        PedidoLng: punto.lng,
-        PedidoPlaceID: punto.placeId,
-        PedidoReferencias: ubicacion.referencias,
+        PedidoModalidad: modalidad,
+        ...(retira
+          ? {}
+          : {
+              PedidoDireccion: direccionEnvio.trim(),
+              PedidoLat: punto.lat,
+              PedidoLng: punto.lng,
+              PedidoPlaceID: punto.placeId,
+              PedidoReferencias: ubicacion.referencias,
+            }),
       });
       // Los recordatorios de Google Calendar los crea el backend al guardar.
       const mensaje = buildOrderMessage({
@@ -232,6 +246,7 @@ function CheckoutPage() {
         lat: punto.lat,
         lng: punto.lng,
         referencias: ubicacion.referencias,
+        modalidad,
       });
       const link = whatsappUrl(mensaje);
       setPedidoId(pedido.PedidoID);
@@ -335,7 +350,7 @@ function CheckoutPage() {
         className="grid items-start gap-6 lg:grid-cols-[1fr_360px]"
       >
         <div className="flex flex-col gap-6">
-          <Panel titulo="¿Cuándo lo entregamos?">
+          <Panel titulo={retira ? "¿Cuándo lo retirás?" : "¿Cuándo lo entregamos?"}>
             <div {...props("PedidoFechaEntrega")} tabIndex={-1} className="outline-none">
               <SelectorFechaEntrega
                 value={fecha}
@@ -369,7 +384,40 @@ function CheckoutPage() {
             </p>
           </Panel>
 
-          <Panel titulo="¿Dónde?">
+          <Panel titulo="¿Cómo lo recibís?">
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Modalidad de entrega">
+              <OpcionDireccion
+                activo={!retira}
+                onClick={() => setModalidad("envio")}
+                titulo="Envío a domicilio"
+                detalle="Te lo llevamos. El costo se coordina por WhatsApp."
+                icono="envio"
+              />
+              <OpcionDireccion
+                activo={retira}
+                onClick={() => {
+                  setModalidad("retiro");
+                  limpiarError("direccion");
+                }}
+                titulo="Retiro en el local"
+                detalle={retiro?.address || "Sin costo de envío."}
+                icono="retiro"
+              />
+            </div>
+            {retira ? (
+              <p className="rounded-2xl bg-secondary px-4 py-3 text-sm">
+                {retiro?.address ? (
+                  <>
+                    Lo retirás en <strong>{retiro.address}</strong>
+                    {retiro.hours ? <>, {retiro.hours}</> : null}. El horario exacto lo
+                    confirmamos por WhatsApp.
+                  </>
+                ) : (
+                  <>Te pasamos la dirección y el horario de retiro por WhatsApp al confirmar.</>
+                )}
+              </p>
+            ) : null}
+            {retira ? null : (
             <div
               {...props("direccion")}
               tabIndex={-1}
@@ -404,6 +452,7 @@ function CheckoutPage() {
                 </p>
               ) : null}
             </div>
+            )}
           </Panel>
 
           <Panel titulo="Tus datos">
@@ -465,14 +514,14 @@ function CheckoutPage() {
               <dd className="font-bold">{formatCurrency(total)}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Entrega</dt>
+              <dt className="text-muted-foreground">{retira ? "Retirás" : "Entrega"}</dt>
               <dd className={`text-right font-bold first-letter:uppercase ${fecha ? "" : "text-muted-foreground"}`}>
                 {fecha ? formatDiaLargo(fecha) : "Elegí un día"}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Envío</dt>
-              <dd className="font-bold">A coordinar</dd>
+              <dt className="text-muted-foreground">{retira ? "Retiro" : "Envío"}</dt>
+              <dd className="font-bold">{retira ? "En el local, sin costo" : "A coordinar"}</dd>
             </div>
           </dl>
           <div className="flex items-baseline justify-between border-t border-border pt-4">
@@ -499,12 +548,15 @@ function OpcionDireccion({
   onClick,
   titulo,
   detalle,
+  icono = "mapa",
 }: {
   activo: boolean;
   onClick: () => void;
   titulo: string;
   detalle: string;
+  icono?: "mapa" | "envio" | "retiro";
 }) {
+  const Icono = icono === "envio" ? Truck : icono === "retiro" ? Store : MapPin;
   return (
     <button
       type="button"
@@ -517,10 +569,10 @@ function OpcionDireccion({
           : "bg-card shadow-[inset_0_0_0_1.5px_var(--color-input)] hover:shadow-[inset_0_0_0_1.5px_var(--color-foreground)]"
       }`}
     >
-      <MapPin className={`mt-0.5 size-4 shrink-0 ${activo ? "text-primary" : "text-muted-foreground"}`} />
+      <Icono className={`mt-0.5 size-4 shrink-0 ${activo ? "text-primary" : "text-muted-foreground"}`} />
       <span className="min-w-0">
         <span className="block text-sm font-extrabold">{titulo}</span>
-        <span className="block truncate text-sm text-muted-foreground">{detalle}</span>
+        <span className="block line-clamp-2 text-sm text-muted-foreground">{detalle}</span>
       </span>
     </button>
   );

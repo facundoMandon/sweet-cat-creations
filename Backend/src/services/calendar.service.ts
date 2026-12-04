@@ -188,6 +188,7 @@ export async function syncRecordatorios(pedido: Pedido, cliente: Cliente | null)
         ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pedido.PedidoDireccion)}`
         : null;
     const hoy = ymd(new Date());
+    const esRetiro = pedido.PedidoModalidad === "retiro";
 
     for (const dias of RECORDATORIO_DIAS) {
       const fecha = sumarDias(entrega, -dias);
@@ -195,9 +196,11 @@ export async function syncRecordatorios(pedido: Pedido, cliente: Cliente | null)
       await api(eventsPath(), {
         method: "POST",
         body: {
-          summary: `Recordatorio de Envío: Pedido N° ${pedido.PedidoID} - ${nombre}`,
+          summary: `${esRetiro ? "Recordatorio de Retiro" : "Recordatorio de Envío"}: Pedido N° ${pedido.PedidoID} - ${nombre}`,
           description:
-            `El pedido N° ${pedido.PedidoID} de ${nombre} se entrega en ${dias} ${dias === 1 ? "día" : "días"} (${entrega}).` +
+            (esRetiro
+              ? `${nombre} retira el pedido N° ${pedido.PedidoID} en el local en ${dias} ${dias === 1 ? "día" : "días"} (${entrega}).`
+              : `El pedido N° ${pedido.PedidoID} de ${nombre} se entrega en ${dias} ${dias === 1 ? "día" : "días"} (${entrega}).`) +
             (pedido.PedidoDireccion ? `\n\nDirección: ${pedido.PedidoDireccion}` : "") +
             (pedido.PedidoReferencias ? `\nReferencias: ${pedido.PedidoReferencias}` : "") +
             (mapsUrl ? `\nCómo llegar: ${mapsUrl}` : "") +

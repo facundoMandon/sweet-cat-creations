@@ -119,7 +119,19 @@ function parseRenglones(value: unknown): RenglonInput[] {
   return items;
 }
 
+export const MODALIDADES = ["envio", "retiro"] as const;
+export type Modalidad = (typeof MODALIDADES)[number];
+
+function parseModalidad(value: unknown): Modalidad {
+  if (value === undefined || value === null || value === "") return "envio";
+  if (typeof value === "string" && (MODALIDADES as readonly string[]).includes(value)) {
+    return value as Modalidad;
+  }
+  throw campoInvalido("PedidoModalidad", 'La modalidad tiene que ser "envio" o "retiro"');
+}
+
 interface UbicacionInput {
+  PedidoModalidad: Modalidad;
   PedidoDireccion: string | null;
   PedidoLat: number | null;
   PedidoLng: number | null;
@@ -136,12 +148,25 @@ function parseUbicacion(
   body: Record<string, unknown>,
   cliente?: Cliente | null
 ): UbicacionInput {
+  const modalidad = parseModalidad(body["PedidoModalidad"] ?? body["modalidad"]);
+  // Retiro en el local: el pedido no lleva dirección de entrega.
+  if (modalidad === "retiro") {
+    return {
+      PedidoModalidad: "retiro",
+      PedidoDireccion: null,
+      PedidoLat: null,
+      PedidoLng: null,
+      PedidoPlaceID: null,
+      PedidoReferencias: null,
+    };
+  }
   const direccion =
     optionalString(body["PedidoDireccion"] ?? body["direccion"], "PedidoDireccion", 300) ??
     (cliente ? cliente.ClienteDireccion || null : null);
   const lat = optionalCoordinate(body["PedidoLat"] ?? body["lat"], "PedidoLat", 90);
   const lng = optionalCoordinate(body["PedidoLng"] ?? body["lng"], "PedidoLng", 180);
   return {
+    PedidoModalidad: "envio",
     PedidoDireccion: direccion,
     PedidoLat: lat !== null && lng !== null ? lat : null,
     PedidoLng: lat !== null && lng !== null ? lng : null,
@@ -472,6 +497,7 @@ export async function updatePedido(
       : pedido.PedidoFechaEntrega;
 
   const tieneUbicacion =
+    body["PedidoModalidad"] !== undefined ||
     body["PedidoDireccion"] !== undefined ||
     body["PedidoLat"] !== undefined ||
     body["PedidoReferencias"] !== undefined ||

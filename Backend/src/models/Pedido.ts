@@ -20,6 +20,8 @@ export class Pedido extends Model<
   declare PedidoLng: number | null;
   declare PedidoPlaceID: string | null;
   declare PedidoReferencias: string | null;
+  /** "envio" (a domicilio) o "retiro" (lo busca en el local). */
+  declare PedidoModalidad: "envio" | "retiro";
 
   declare readonly createdAt: Date;
   declare readonly updatedAt: Date;
@@ -76,6 +78,13 @@ Pedido.init(
     PedidoReferencias: {
       type: DataTypes.TEXT,
       allowNull: true,
+    },
+
+    PedidoModalidad: {
+      type: DataTypes.STRING(10),
+      allowNull: false,
+      defaultValue: "envio",
+      validate: { isIn: [["envio", "retiro"]] },
     },
 
     createdAt: {

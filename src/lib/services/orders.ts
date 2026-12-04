@@ -11,6 +11,7 @@ export interface CheckoutInput {
   PedidoLng?: number | null
   PedidoPlaceID?: string | null
   PedidoReferencias?: string | null
+  PedidoModalidad?: 'envio' | 'retiro'
 }
 
 export interface ResumenPedidos {
@@ -65,6 +66,7 @@ export const orderService = {
       PedidoLng: input.PedidoLng ?? null,
       PedidoPlaceID: input.PedidoPlaceID ?? null,
       PedidoReferencias: input.PedidoReferencias ?? null,
+      PedidoModalidad: input.PedidoModalidad ?? 'envio',
       renglones: input.items.map((it) => ({
         ProdID: it.producto.ProdID,
         Cantidad: it.cantidad,

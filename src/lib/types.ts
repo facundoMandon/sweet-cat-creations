@@ -83,6 +83,8 @@ export interface Pedido {
   PedidoLng?: number | null | undefined
   PedidoPlaceID?: string | null | undefined
   PedidoReferencias?: string | null | undefined
+  /** "envio" a domicilio o "retiro" en el local. Los pedidos viejos no lo traen: son envío. */
+  PedidoModalidad?: 'envio' | 'retiro' | undefined
   createdAt?: string | undefined
   updatedAt?: string | undefined
   cliente?: Cliente | undefined

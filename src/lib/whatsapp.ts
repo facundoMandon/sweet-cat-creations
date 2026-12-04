@@ -16,6 +16,8 @@ export interface OrderMessageInput {
   lat?: number | null
   lng?: number | null
   referencias?: string | null
+  /** "retiro": lo busca en el local y el mensaje no lleva dirección. */
+  modalidad?: 'envio' | 'retiro'
 }
 
 export function buildOrderMessage(input: OrderMessageInput): string {
@@ -35,14 +37,18 @@ export function buildOrderMessage(input: OrderMessageInput): string {
     '*Productos:*',
     ...lineas,
     '',
-    `*Dirección de envío:* ${input.direccion}`,
-    ...(input.referencias ? [`*Referencias:* ${input.referencias}`] : []),
-    `*Ubicación en el mapa:* ${mapsPlaceUrl({
-      lat: input.lat ?? null,
-      lng: input.lng ?? null,
-      direccion: input.direccion,
-    })}`,
-    `*Fecha de entrega:* ${formatDate(input.fechaEntrega)}`,
+    ...(input.modalidad === 'retiro'
+      ? ['*Entrega:* Retiro en el local']
+      : [
+          `*Dirección de envío:* ${input.direccion}`,
+          ...(input.referencias ? [`*Referencias:* ${input.referencias}`] : []),
+          `*Ubicación en el mapa:* ${mapsPlaceUrl({
+            lat: input.lat ?? null,
+            lng: input.lng ?? null,
+            direccion: input.direccion,
+          })}`,
+        ]),
+    `*${input.modalidad === 'retiro' ? 'Fecha de retiro' : 'Fecha de entrega'}:* ${formatDate(input.fechaEntrega)}`,
     '',
     `*TOTAL: ${formatCurrency(input.total)}*`,
     '',

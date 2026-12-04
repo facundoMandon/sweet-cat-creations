@@ -26,6 +26,12 @@ export const brand: BrandConfig = {
     // Mail de contacto del emprendimiento (vacío hasta definirlo).
     email: "",
     address: "Rosario, Santa Fe",
+    // Retiro en el local: completar la dirección y el horario si se quieren
+    // mostrar en el checkout. Vacío = "te pasamos la dirección por WhatsApp".
+    pickup: {
+      address: "",
+      hours: "",
+    },
   },
 
   social: [

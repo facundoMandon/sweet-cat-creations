@@ -52,6 +52,7 @@ suben archivos `.env` al repo.
 
 ## Deploy del frontend
 
-`npm run build` genera `.output/` con Nitro. El destino se elige con
-`NITRO_PRESET` (`vercel`, `netlify`, `cloudflare-pages`, `node-server`, …);
-Vercel y Netlify se detectan solos.
+Producción en **Netlify** (ver `netlify.toml`): cada push a `main` despliega y
+cada rama/PR genera una URL de preview. En Netlify el build usa
+`@netlify/vite-plugin-tanstack-start`; fuera de Netlify usa Nitro y el destino
+se elige con `NITRO_PRESET`.

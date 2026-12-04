@@ -1,0 +1,9 @@
+# Deploy del frontend en Netlify (TanStack Start + @netlify/vite-plugin-tanstack-start).
+# Las variables VITE_* se cargan en el panel de Netlify, por contexto
+# (production / deploy-preview / branch-deploy).
+[build]
+  command = "npm run build"
+  publish = "dist/client"
+
+[build.environment]
+  NODE_VERSION = "22"

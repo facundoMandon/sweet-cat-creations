@@ -75,7 +75,7 @@ function RecuperarPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder={brand.contact.email}
+                    placeholder="tu@email.com"
                   />
                 </Field>
 

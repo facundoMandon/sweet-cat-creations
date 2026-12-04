@@ -94,9 +94,4 @@ export const content: ContentConfig = {
       "¡Muchas gracias por su atención! Quedo a la espera de la confirmación del pedido.",
     signature: "Saludos cordiales",
   },
-
-  demo: {
-    admin: "admin@blackcats.com / admin123",
-    cliente: "cliente@blackcats.com / cliente123",
-  },
 };

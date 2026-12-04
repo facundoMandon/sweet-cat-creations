@@ -34,9 +34,11 @@ export interface Producto {
   ProdImgPublicId?: string | null
   EsCombo: boolean
   ProdPrecio: number
+  /** Precio mayorista opcional (null = precio único). */
+  ProdPrecioMayorista?: number | null
   createdAt?: string | undefined
   updatedAt?: string | undefined
-  // Relaciones (embebidas por conveniencia en el mock)
+  // Relaciones
   subcategoria?: SubCategoria | undefined
   estado?: ProdEstado | undefined
   eventos?: Evento[] | undefined
@@ -139,4 +141,49 @@ export interface CartItem {
   producto: Producto
   cantidad: number
   textoPersonalizado: string | null
+}
+
+export interface ProduccionProducto {
+  ProdID: number
+  ProdNombre: string
+  EsCombo: boolean
+  cantidad: number
+  pedidos: number[]
+  personalizados: { pedidoId: number; cantidad: number; texto: string }[]
+}
+
+export interface Produccion {
+  desde: string
+  hasta: string
+  dias: { fecha: string; pedidos: number; productos: ProduccionProducto[] }[]
+  totales: ProduccionProducto[]
+}
+
+export interface AjusteDetalle {
+  ProdID: number
+  ProdNombre: string
+  PrecioAnterior: number
+  PrecioNuevo: number
+  MayoristaAnterior: number | null
+  MayoristaNuevo: number | null
+}
+
+export interface AjustePrecio {
+  AjusteID: number
+  Porcentaje: number
+  Redondeo: number
+  Revertido: boolean
+  RevertidoEn: string | null
+  createdAt: string
+  cantidadProductos: number
+}
+
+export interface RecordatorioCalendario {
+  id: string
+  titulo: string
+  descripcion: string
+  htmlLink: string
+  fecha: string
+  pedidoId: number
+  diasAntes: number
 }

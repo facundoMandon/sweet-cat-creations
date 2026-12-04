@@ -1,12 +1,10 @@
 import * as React from "react";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { motion } from "framer-motion";
 import { CheckCircle2, PartyPopper } from "lucide-react";
 import { useCart } from "@/context/cart-context";
 import { useAuth } from "@/context/auth-context";
 import { orderService } from "@/lib/services/orders";
-import { syncPedidoRecordatorios } from "@/lib/calendar.functions";
 import { clientService } from "@/lib/services/clients";
 import { formatCurrency } from "@/lib/format";
 import { buildOrderMessage, whatsappUrl } from "@/lib/whatsapp";
@@ -16,7 +14,8 @@ import { Field, Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { EmptyState } from "@/components/cat-loader";
 import { brand, seoMeta } from "@/config";
-import { geocodificarDireccion } from "@/lib/maps.functions";
+import { mapsService } from "@/lib/services/maps";
+import type { CartItem, Pedido, Producto } from "@/lib/types";
 import { tieneCoordenadas, ubicacionVacia, type Ubicacion } from "@/lib/maps";
 
 const LocationPicker = React.lazy(
@@ -29,6 +28,28 @@ function MapaSkeleton() {
   );
 }
 
+/**
+ * Usa los precios unitarios que guardó el servidor para armar el mensaje de
+ * WhatsApp; si la respuesta no trae renglones, cae a los del carrito.
+ */
+function renglonesDelPedido(pedido: Pedido, carrito: CartItem[]): CartItem[] {
+  const renglones = pedido.renglones ?? [];
+  if (!renglones.length) return carrito;
+  return renglones.map((r, i) => {
+    const delCarrito = carrito.find((c) => c.producto.ProdID === r.ProdID);
+    const producto = r.producto ?? delCarrito?.producto;
+    return {
+      lineId: `pedido-${r.PedidoID}-${i}`,
+      producto: {
+        ...(producto ?? ({ ProdID: r.ProdID, ProdNombre: `Producto ${r.ProdID}` } as Producto)),
+        ProdPrecio: Number(r.ProdPrecioUnitario),
+      },
+      cantidad: r.Cantidad,
+      textoPersonalizado: r.TextoPersonalizado ?? null,
+    };
+  });
+}
+
 export const Route = createFileRoute("/_store/checkout")({
   head: () => ({ meta: seoMeta("checkout") }),
   component: CheckoutPage,
@@ -39,8 +60,6 @@ function CheckoutPage() {
   const { usuario, isAuthenticated } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const syncCalendar = useServerFn(syncPedidoRecordatorios);
-  const geocode = useServerFn(geocodificarDireccion);
 
   const [nombre, setNombre] = React.useState(usuario?.nombre ?? "");
   const [telefono, setTelefono] = React.useState(usuario?.telefono ?? "");
@@ -85,14 +104,11 @@ function CheckoutPage() {
           placeId: ubicacion.placeId,
         };
       } else {
-        const geo = await geocode({ data: { direccion: direccionEnvio.trim() } })
+        const geo = await mapsService
+          .geocodificar(direccionEnvio.trim())
           .catch(() => null);
-        if (geo && geo.ok) {
-          punto = {
-            lat: geo.resultado.lat,
-            lng: geo.resultado.lng,
-            placeId: geo.resultado.placeId,
-          };
+        if (geo) {
+          punto = { lat: geo.lat, lng: geo.lng, placeId: geo.placeId };
         }
       }
 
@@ -132,26 +148,15 @@ function CheckoutPage() {
         PedidoPlaceID: punto.placeId,
         PedidoReferencias: ubicacion.referencias,
       });
-      // Recordatorios en el Google Calendar del vendedor (7 y 1 día antes)
-      if (fecha) {
-        void syncCalendar({
-          data: {
-            pedidoId: pedido.PedidoID,
-            clienteNombre: nombre.trim(),
-            fechaEntrega: fecha,
-            direccion: direccionEnvio.trim(),
-            lat: punto.lat,
-            lng: punto.lng,
-          },
-        }).catch(() => undefined);
-      }
+      // Los recordatorios de Google Calendar los crea el backend al guardar.
       const mensaje = buildOrderMessage({
         pedidoId: pedido.PedidoID,
         cliente: nombre.trim(),
         direccion: direccionEnvio.trim(),
         fechaEntrega: fecha,
-        items,
-        total,
+        // Renglones y total tal como los guardó el servidor (precios de la base).
+        items: renglonesDelPedido(pedido, items),
+        total: Number(pedido.PedidoMontoTotal ?? total),
         lat: punto.lat,
         lng: punto.lng,
         referencias: ubicacion.referencias,

@@ -5,6 +5,8 @@
 
 const DECIMAL_FIELDS = new Set([
   "ProdPrecio",
+  "ProdPrecioMayorista",
+  "Porcentaje",
   "ProdPrecioUnitario",
   "PedidoMontoTotal",
   "Subtotal",

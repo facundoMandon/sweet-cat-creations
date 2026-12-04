@@ -1,7 +1,6 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import { MapPin, MessageSquare, Navigation } from "lucide-react";
 import { orderService, pedidoEstadoService } from "@/lib/services/orders";
 import type { Pedido } from "@/lib/types";
@@ -12,10 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
-import {
-  syncPedidoRecordatorios,
-  deletePedidoRecordatorios,
-} from "@/lib/calendar.functions";
 import { useToast } from "@/components/ui/toast";
 import { mapsDirectionsUrl, mapsEmbedUrl, tieneCoordenadas } from "@/lib/maps";
 
@@ -38,8 +33,6 @@ function AdminPedidos() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [detalle, setDetalle] = React.useState<Pedido | null>(null);
-  const syncCalendar = useServerFn(syncPedidoRecordatorios);
-  const borrarCalendar = useServerFn(deletePedidoRecordatorios);
 
   const { data: pedidos, isLoading } = useQuery({
     queryKey: ["pedidos"],
@@ -58,18 +51,7 @@ function AdminPedidos() {
       .find((e) => e.PedidoEstadoID === estadoId)
       ?.PedidoEstadoDescripcion.toLowerCase() ?? "";
     const cancelado = desc.includes("cancel");
-    // Mantiene sincronizados los recordatorios de Google Calendar
-    await syncCalendar({
-      data: {
-        pedidoId: pedido.PedidoID,
-        clienteNombre: pedido.cliente?.ClienteNombre ?? "Cliente",
-        fechaEntrega: pedido.PedidoFechaEntrega,
-        direccion: ubicacionDePedido(pedido).direccion || null,
-        lat: ubicacionDePedido(pedido).lat ?? null,
-        lng: ubicacionDePedido(pedido).lng ?? null,
-        cancelado,
-      },
-    }).catch(() => undefined);
+    // El backend mantiene sincronizados los recordatorios de Google Calendar.
     qc.invalidateQueries({ queryKey: ["calendarEventos"] });
     toast(
       cancelado
@@ -190,9 +172,6 @@ function AdminPedidos() {
 
         onDelete={async (p) => {
           await orderService.remove(p.PedidoID);
-          await borrarCalendar({ data: { pedidoId: p.PedidoID } }).catch(
-            () => undefined,
-          );
           qc.invalidateQueries({ queryKey: ["calendarEventos"] });
           toast("Pedido eliminado");
           refresh();

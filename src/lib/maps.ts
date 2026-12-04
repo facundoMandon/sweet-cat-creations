@@ -1,6 +1,6 @@
 /**
  * Helpers de Google Maps seguros para el navegador (sólo construyen URLs).
- * Las llamadas a la API viven en `maps.functions.ts` (servidor).
+ * La geocodificación la resuelve el backend (`/api/maps/geocode`).
  */
 
 import { brand } from "@/config";
@@ -74,7 +74,7 @@ export function mapsEmbedUrl(input: {
   direccion?: string | null
   zoom?: number
 }): string | null {
-  const key = import.meta.env["VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY"] as
+  const key = import.meta.env["VITE_GOOGLE_MAPS_BROWSER_KEY"] as
     | string
     | undefined
   if (!key) return null

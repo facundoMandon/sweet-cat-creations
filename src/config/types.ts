@@ -39,11 +39,10 @@ export interface BrandConfig {
   contact: {
     /** Teléfono del vendedor en formato internacional, sólo dígitos. */
     whatsapp: string;
+    /** Mail de contacto. Vacío = no se muestra. */
     email: string;
     /** Dirección física o zona de cobertura (opcional). */
     address?: string;
-    /** Calendario donde se crean los recordatorios de envío. */
-    calendarId: string;
   };
 
   social: SocialLink[];

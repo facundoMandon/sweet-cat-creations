@@ -15,7 +15,9 @@ async function start() {
 
     console.log("Conectado a Neon PostgreSQL");
 
-    await sequelize.sync( { alter: true } );
+    // Sólo crea tablas que no existan; nunca altera ni borra las existentes.
+    // Los cambios de esquema van por scripts en Backend/sql (ver README).
+    await sequelize.sync({ alter: process.env["DB_SYNC_ALTER"] === "true" });
 
     console.log("Tablas sincronizadas");
 

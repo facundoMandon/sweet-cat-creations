@@ -5,7 +5,7 @@ import { unauthorized } from "../utils/AppError.js";
 import { REFRESH_TTL_SECONDS } from "../utils/jwt.js";
 
 const REFRESH_COOKIE = "blackcats_refresh";
-// El frontend vive en otro dominio (lovable.app) y la API en Render:
+// El frontend vive en otro dominio  y la API en Render:
 // la cookie de refresh debe ser cross-site (SameSite=None; Secure).
 const CROSS_SITE = process.env["NODE_ENV"] === "production";
 

@@ -1,5 +1,5 @@
 import { api, unwrap, unwrapList } from '../api-client'
-import type { Pedido, PedidoEstado, CartItem } from '../types'
+import type { Pedido, PedidoEstado, CartItem, Produccion } from '../types'
 
 export interface CheckoutInput {
   ClienteID: number
@@ -57,6 +57,12 @@ export const orderService = {
 
   async remove(id: number): Promise<void> {
     await api.delete(`/pedidos/${id}`)
+  },
+
+  /** Lista de producción (admin): cuánto hacer de cada producto por día. */
+  async produccion(desde?: string, hasta?: string): Promise<Produccion> {
+    const { data } = await api.get('/pedidos/produccion', { params: { desde, hasta } })
+    return unwrap<Produccion>(data)
   },
 }
 

@@ -67,3 +67,15 @@ export const PUNTO_TONO: Record<TonoEstadoPedido, string> = {
   muted: 'bg-muted-foreground',
   info: 'bg-info',
 }
+
+/** Fondo y texto del selector de estado, en el mismo tono que el badge. */
+export const SELECT_TONO: Record<TonoEstadoPedido, string> = {
+  warning: 'bg-warning/15 text-warning-foreground',
+  success: 'bg-success/15 text-success-foreground',
+  muted: 'bg-muted text-muted-foreground',
+  info: 'bg-info/12 text-info-foreground',
+}
+
+export function esPendiente(p: Pick<Pedido, 'PedidoEstadoID' | 'estado'>, estados?: PedidoEstado[]) {
+  return tonoEstadoPedido(nombreEstadoPedido(p, estados)) === 'warning'
+}

@@ -10,6 +10,7 @@ import {
 } from "@/lib/services/catalog";
 import type { Producto } from "@/lib/types";
 import { formatCurrency } from "@/lib/format";
+import { estadoProducto, ESTADO_PRODUCTO_UI } from "@/lib/estados";
 import { DataTable, type Column } from "@/components/admin/data-table";
 import { ImageUploader } from "@/components/admin/image-uploader";
 import { Badge } from "@/components/ui/badge";
@@ -90,7 +91,7 @@ function AdminProductos() {
       key: "tipo",
       header: "Tipo",
       render: (p) =>
-        p.EsCombo ? <Badge>Combo</Badge> : <Badge variant="muted">Simple</Badge>,
+        p.EsCombo ? <Badge variant="dark">Combo</Badge> : <Badge variant="muted">Simple</Badge>,
     },
     {
       key: "eventos",
@@ -109,20 +110,21 @@ function AdminProductos() {
       key: "estado",
       header: "Estado",
       render: (p) => (
-        <Badge variant={p.ProdEstadoID === 3 ? "danger" : "success"}>
-          {p.estado?.ProdEstadoDescripcion}
+        <Badge variant={ESTADO_PRODUCTO_UI[estadoProducto(p, estados)].variant}>
+          {p.estado?.ProdEstadoDescripcion ?? ESTADO_PRODUCTO_UI[estadoProducto(p, estados)].label}
         </Badge>
       ),
     },
   ];
 
   return (
-    <div className="flex flex-col gap-4">
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <AjustePrecios onAplicado={refresh} />
-      <BackupProductos onImportado={refresh} />
-    </div>
     <DataTable
+      headerActions={
+        <>
+          <AjustePrecios onAplicado={refresh} />
+          <BackupProductos onImportado={refresh} />
+        </>
+      }
       title="Productos"
       description="Gestioná el catálogo, combos y eventos asociados."
       createLabel="Producto"
@@ -151,7 +153,6 @@ function AdminProductos() {
         />
       )}
     />
-    </div>
   );
 }
 

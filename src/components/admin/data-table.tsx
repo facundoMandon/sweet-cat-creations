@@ -33,6 +33,10 @@ export function DataTable<T>({
   onDelete,
   renderForm,
   createLabel = "Nuevo",
+  toolbar,
+  headerActions,
+  canDelete,
+  emptyText = "Todavía no hay datos para mostrar acá.",
 }: {
   title: string;
   description?: string;
@@ -49,6 +53,13 @@ export function DataTable<T>({
     close: () => void;
   }) => React.ReactNode;
   createLabel?: string;
+  /** Filtros extra (por ejemplo, pestañas de estado) al lado del buscador. */
+  toolbar?: React.ReactNode;
+  /** Si se pasa, sólo muestra el botón de borrar en las filas que lo permiten. */
+  canDelete?: (row: T) => boolean;
+  /** Botones extra del encabezado, a la izquierda del botón de alta. */
+  headerActions?: React.ReactNode;
+  emptyText?: string;
 }) {
   const { toast } = useToast();
   const [query, setQuery] = React.useState("");
@@ -81,15 +92,21 @@ export function DataTable<T>({
             <p className="text-sm text-muted-foreground">{description}</p>
           ) : null}
         </div>
-        {renderForm || onCreate ? (
-          <Button onClick={abrirNuevo}>
-            <Plus /> {createLabel}
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {headerActions}
+          {renderForm || onCreate ? (
+            <Button onClick={abrirNuevo}>
+              <Plus /> {createLabel}
+            </Button>
+          ) : null}
+        </div>
       </header>
 
-      {searchFn ? (
-        <div className="relative max-w-sm">
+      {searchFn || toolbar ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {toolbar}
+          {searchFn ? (
+        <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -99,9 +116,11 @@ export function DataTable<T>({
             aria-label={`Buscar en ${title}`}
           />
         </div>
+          ) : null}
+        </div>
       ) : null}
 
-      <div className="overflow-hidden rounded-4xl border-2 border-border bg-card shadow-kawaii">
+      <div className="overflow-hidden rounded-[24px] bg-card shadow-[0_0_0_1.5px_var(--color-border)]">
         {loading ? (
           <div className="grid place-items-center py-16">
             <CatLoader label="Cargando datos..." />
@@ -110,24 +129,24 @@ export function DataTable<T>({
           <div className="py-10">
             <EmptyState
               title="Sin registros"
-              description="Todavía no hay datos para mostrar acá."
+              description={query ? "Ningún resultado para esa búsqueda." : emptyText}
             />
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-muted/70">
+              <thead>
                 <tr>
                   {columns.map((c) => (
                     <th
                       key={c.key}
-                      className={`px-4 py-3 text-left font-display font-bold ${c.className ?? ""}`}
+                      className={`whitespace-nowrap px-4 py-3 text-left text-[13px] font-extrabold text-muted-foreground ${c.className ?? ""}`}
                     >
                       {c.header}
                     </th>
                   ))}
                   {onDelete || renderForm ? (
-                    <th className="px-4 py-3 text-right font-display font-bold">
+                    <th className="px-4 py-3 text-right text-[13px] font-extrabold text-muted-foreground">
                       Acciones
                     </th>
                   ) : null}
@@ -142,7 +161,7 @@ export function DataTable<T>({
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
-                      className="border-t border-border/70 hover:bg-accent/60"
+                      className="border-t border-border/70 align-middle hover:bg-background"
                     >
                       {columns.map((c) => (
                         <td key={c.key} className={`px-4 py-3 ${c.className ?? ""}`}>
@@ -162,7 +181,7 @@ export function DataTable<T>({
                                 <Pencil />
                               </Button>
                             ) : null}
-                            {onDelete ? (
+                            {onDelete && (!canDelete || canDelete(row)) ? (
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
@@ -208,6 +227,7 @@ export function DataTable<T>({
           </Button>
           <Button
             variant="destructive"
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             onClick={async () => {
               try {
                 if (deleting && onDelete) await onDelete(deleting);

@@ -47,3 +47,6 @@ export const deletePedido = asyncHandler(async (req: Request, res: Response) => 
 export const resumenPedidos = asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: await service.resumenPedidos() });
 });
+export const produccion = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await service.produccion(req.query as Record<string, unknown>) });
+});

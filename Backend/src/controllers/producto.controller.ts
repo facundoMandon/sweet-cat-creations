@@ -45,3 +45,38 @@ export const deleteProducto = asyncHandler(async (req: Request, res: Response) =
   await service.deleteProducto(id);
   res.json({ success: true });
 });
+
+
+// --- Ajuste masivo de precios ---
+export const previewAjuste = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await service.previewAjuste(req.body ?? {}) });
+});
+
+export const aplicarAjuste = asyncHandler(async (req: Request, res: Response) => {
+  const usuarioId = req.user?.id ? Number(req.user.id) : null;
+  res.status(201).json({
+    success: true,
+    data: await service.aplicarAjuste(req.body ?? {}, Number.isFinite(usuarioId) ? usuarioId : null),
+  });
+});
+
+export const listAjustes = asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await service.listAjustes() });
+});
+
+export const revertirAjuste = asyncHandler(async (req: Request, res: Response) => {
+  const id = requiredId(req.params["id"], "id");
+  res.json({ success: true, data: await service.revertirAjuste(id) });
+});
+
+// --- Backup ---
+export const exportarProductos = asyncHandler(async (_req: Request, res: Response) => {
+  const data = await service.exportarProductos();
+  const fecha = new Date().toISOString().slice(0, 10);
+  res.setHeader("Content-Disposition", `attachment; filename="productos-${fecha}.json"`);
+  res.json(data);
+});
+
+export const importarProductos = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await service.importarProductos(req.body ?? {}) });
+});

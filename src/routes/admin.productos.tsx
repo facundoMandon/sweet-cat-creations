@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { cloudinaryUrl } from "@/lib/cloudinary";
+import { AjustePrecios } from "@/components/admin/ajuste-precios";
+import { BackupProductos } from "@/components/admin/backup-productos";
 
 export const Route = createFileRoute("/admin/productos")({
   component: AdminProductos,
@@ -73,7 +75,14 @@ function AdminProductos() {
       key: "precio",
       header: "Precio",
       render: (p) => (
-        <span className="font-semibold">{formatCurrency(p.ProdPrecio)}</span>
+        <div className="flex flex-col leading-tight">
+          <span className="font-semibold">{formatCurrency(p.ProdPrecio)}</span>
+          {p.ProdPrecioMayorista != null ? (
+            <span className="text-xs text-muted-foreground">
+              May. {formatCurrency(p.ProdPrecioMayorista)}
+            </span>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -107,6 +116,11 @@ function AdminProductos() {
   ];
 
   return (
+    <div className="flex flex-col gap-4">
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <AjustePrecios onAplicado={refresh} />
+      <BackupProductos onImportado={refresh} />
+    </div>
     <DataTable
       title="Productos"
       description="Gestioná el catálogo, combos y eventos asociados."
@@ -136,6 +150,7 @@ function AdminProductos() {
         />
       )}
     />
+    </div>
   );
 }
 
@@ -172,6 +187,7 @@ function ProductoForm({
     ProdImgPublicId: producto?.ProdImgPublicId ?? null,
     EsCombo: producto?.EsCombo ?? false,
     ProdPrecio: producto?.ProdPrecio ?? 0,
+    ProdPrecioMayorista: producto?.ProdPrecioMayorista ?? null,
     eventoIds: (producto?.eventos ?? []).map((e) => e.EventoID),
     itemIds: (producto?.itemsCombo ?? []).map((p) => p.ProdID),
   });
@@ -226,13 +242,28 @@ function ProductoForm({
         />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Precio">
+        <Field label="Precio minorista">
           <Input
             type="number"
             min={0}
             step="0.01"
             value={form.ProdPrecio}
             onChange={(e) => set("ProdPrecio", Number(e.target.value))}
+          />
+        </Field>
+        <Field label="Precio mayorista (opcional)">
+          <Input
+            type="number"
+            min={0}
+            step="0.01"
+            placeholder="Vacío = precio único"
+            value={form.ProdPrecioMayorista ?? ""}
+            onChange={(e) =>
+              set(
+                "ProdPrecioMayorista",
+                e.target.value === "" ? null : Number(e.target.value),
+              )
+            }
           />
         </Field>
         <Field label="Estado">

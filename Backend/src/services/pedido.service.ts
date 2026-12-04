@@ -222,7 +222,8 @@ export async function createPedido(
   // Efectos externos: sólo después del COMMIT.
   const pedido = (await Pedido.findByPk(pedidoId))!;
   await notificacionService.notificarPedidoCreado(pedido, cliente);
-  await calendarService.syncRecordatorios(pedido, cliente);
+  // No demora la respuesta al cliente: el calendario se sincroniza en segundo plano.
+  void calendarService.syncRecordatorios(pedido, cliente);
 
   return getPedido(pedidoId, user);
 }
@@ -493,4 +494,108 @@ export async function resumenPedidos() {
     productosActivos,
     estadosProducto: await ProdEstado.count(),
   });
+}
+// ---------------------------------------------------------------------------
+// Lista de producción
+// ---------------------------------------------------------------------------
+
+interface ProduccionProducto {
+  ProdID: number;
+  ProdNombre: string;
+  EsCombo: boolean;
+  cantidad: number;
+  pedidos: number[];
+  personalizados: Array<{ pedidoId: number; cantidad: number; texto: string }>;
+}
+
+function fechaParam(value: unknown, porDefecto: string): string {
+  if (value === undefined || value === "") return porDefecto;
+  const s = String(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(`${s}T00:00:00Z`))) {
+    throw badRequest("Las fechas deben tener formato AAAA-MM-DD");
+  }
+  return s;
+}
+
+/**
+ * Cuánto hay que producir de cada producto, por día de entrega, sumando los
+ * pedidos pendientes del rango (por defecto: hoy y los próximos 6 días).
+ */
+export async function produccion(query: Record<string, unknown>) {
+  const hoy = new Date().toISOString().slice(0, 10);
+  const desde = fechaParam(query["desde"], hoy);
+  const masSeis = new Date(`${desde}T00:00:00Z`);
+  masSeis.setUTCDate(masSeis.getUTCDate() + 6);
+  const hasta = fechaParam(query["hasta"], masSeis.toISOString().slice(0, 10));
+  if (hasta < desde) throw badRequest('"hasta" no puede ser anterior a "desde"');
+
+  const fin = new Date(`${hasta}T00:00:00Z`);
+  fin.setUTCDate(fin.getUTCDate() + 1);
+  if (fin.getTime() - Date.parse(`${desde}T00:00:00Z`) > 62 * 86_400_000) {
+    throw badRequest("El rango máximo es de 62 días");
+  }
+
+  const pedidos = await Pedido.findAll({
+    where: {
+      PedidoEstadoID: await pedidoEstadoId("Pendiente"),
+      PedidoFechaEntrega: { [Op.gte]: new Date(`${desde}T00:00:00Z`), [Op.lt]: fin },
+    },
+    include: [
+      {
+        model: ProductoPedido,
+        as: "renglones",
+        include: [{ model: Producto, as: "producto" }],
+      },
+    ],
+    order: [["PedidoFechaEntrega", "ASC"]],
+  });
+
+  const porDia = new Map<string, { pedidos: Set<number>; productos: Map<number, ProduccionProducto> }>();
+  const totales = new Map<number, ProduccionProducto>();
+
+  const sumar = (
+    mapa: Map<number, ProduccionProducto>,
+    pedidoId: number,
+    r: ProductoPedido & { producto?: Producto }
+  ) => {
+    const actual = mapa.get(r.ProdID) ?? {
+      ProdID: r.ProdID,
+      ProdNombre: r.producto?.ProdNombre ?? `Producto ${r.ProdID}`,
+      EsCombo: !!r.producto?.EsCombo,
+      cantidad: 0,
+      pedidos: [],
+      personalizados: [],
+    };
+    actual.cantidad += r.Cantidad;
+    if (!actual.pedidos.includes(pedidoId)) actual.pedidos.push(pedidoId);
+    if (r.TextoPersonalizado) {
+      actual.personalizados.push({ pedidoId, cantidad: r.Cantidad, texto: r.TextoPersonalizado });
+    }
+    mapa.set(r.ProdID, actual);
+  };
+
+  for (const p of pedidos) {
+    const fecha = new Date(p.PedidoFechaEntrega).toISOString().slice(0, 10);
+    const dia = porDia.get(fecha) ?? { pedidos: new Set<number>(), productos: new Map() };
+    dia.pedidos.add(p.PedidoID);
+    const renglones = (p as unknown as { renglones?: Array<ProductoPedido & { producto?: Producto }> })
+      .renglones ?? [];
+    for (const r of renglones) {
+      sumar(dia.productos, p.PedidoID, r);
+      sumar(totales, p.PedidoID, r);
+    }
+    porDia.set(fecha, dia);
+  }
+
+  const ordenar = (m: Map<number, ProduccionProducto>) =>
+    [...m.values()].sort((a, b) => b.cantidad - a.cantidad || a.ProdNombre.localeCompare(b.ProdNombre));
+
+  return {
+    desde,
+    hasta,
+    dias: [...porDia.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([fecha, d]) => ({ fecha, pedidos: d.pedidos.size, productos: ordenar(d.productos) })),
+    totales: ordenar(totales),
+  };
 }

@@ -20,6 +20,8 @@ export class Producto extends Model<
   declare ProdImgPublicId: string | null;
   declare EsCombo: boolean;
   declare ProdPrecio: number;
+  /** Precio mayorista opcional: null si el producto tiene un único precio. */
+  declare ProdPrecioMayorista: number | null;
 
   declare readonly createdAt: Date;
   declare readonly updatedAt: Date;
@@ -77,6 +79,11 @@ Producto.init(
     ProdPrecio: {
       type: DataTypes.DECIMAL(12, 2),
       allowNull: false,
+    },
+
+    ProdPrecioMayorista: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: true,
     },
 
     createdAt: {

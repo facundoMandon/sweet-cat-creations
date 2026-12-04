@@ -12,6 +12,13 @@ router.get('/catalogo', optionalAuth, productoCtrl.listCatalogo);
 router.get('/catalogo/:id', optionalAuth, productoCtrl.getCatalogoProducto);
 
 // Administración (incluye productos inactivos).
+// Rutas fijas antes de "/:id" para que no las capture el parámetro.
+router.get('/exportar', requireAuth, requireAdmin, productoCtrl.exportarProductos);
+router.post('/importar', requireAuth, requireAdmin, productoCtrl.importarProductos);
+router.get('/ajustes-precio', requireAuth, requireAdmin, productoCtrl.listAjustes);
+router.post('/ajustes-precio/preview', requireAuth, requireAdmin, productoCtrl.previewAjuste);
+router.post('/ajustes-precio', requireAuth, requireAdmin, productoCtrl.aplicarAjuste);
+router.post('/ajustes-precio/:id/revertir', requireAuth, requireAdmin, productoCtrl.revertirAjuste);
 router.get('/', requireAuth, requireAdmin, productoCtrl.listProductos);
 router.get('/:id', requireAuth, requireAdmin, productoCtrl.getProducto);
 router.post('/', requireAuth, requireAdmin, productoCtrl.createProducto);

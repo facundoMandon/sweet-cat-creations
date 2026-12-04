@@ -6,7 +6,7 @@ import { requiredEmail, requiredString } from "../utils/validation.js";
 import { hashPassword, verifyPassword } from "../utils/password.js";
 import { verifyGoogleIdToken } from "../utils/google.js";
 import { passwordResetTemplate, sendMail } from "../utils/mailer.js";
-import { APP_BASE_URL } from "./calendar.service.js";
+import { appBaseUrl } from "./calendar.service.js";
 import {
   signToken,
   verifyRefreshToken,
@@ -177,7 +177,7 @@ export async function solicitarReset(body: Record<string, unknown>): Promise<voi
     ExpiraEn: new Date(Date.now() + RESET_TTL_MS),
   } as never);
 
-  const link = `${APP_BASE_URL}/restablecer?token=${encodeURIComponent(token)}`;
+  const link = `${appBaseUrl()}/restablecer?token=${encodeURIComponent(token)}`;
   const mail = passwordResetTemplate(usuario.UsuarioNombre, link);
   await sendMail({ ...mail, to: usuario.UsuarioEmail });
 }

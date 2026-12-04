@@ -17,6 +17,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CatLoader } from "@/components/cat-loader";
 import { brand } from "@/config";
+import { ListaProduccion } from "@/components/admin/lista-produccion";
 
 export const Route = createFileRoute("/admin/")({
   component: AdminDashboard,
@@ -138,6 +139,8 @@ const nombreMesCapitalizado = nombreMes.charAt(0).toUpperCase() + nombreMes.slic
           </motion.div>
         ))}
       </div>
+
+      <ListaProduccion />
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <Card>

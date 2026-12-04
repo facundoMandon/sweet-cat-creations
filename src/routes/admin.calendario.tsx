@@ -1,9 +1,8 @@
 import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, ExternalLink, CalendarDays } from "lucide-react";
-import { listRecordatorios } from "@/lib/calendar.functions";
+import { calendarService } from "@/lib/services/calendar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { CatLoader } from "@/components/cat-loader";
@@ -25,10 +24,9 @@ function ymd(d: Date) {
 }
 
 function AdminCalendario() {
-  const fetchEventos = useServerFn(listRecordatorios);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ["calendarEventos"],
-    queryFn: () => fetchEventos(),
+    queryFn: calendarService.list,
   });
 
   const [cursor, setCursor] = React.useState(() => {
@@ -96,9 +94,14 @@ function AdminCalendario() {
         </div>
       </div>
 
-      {data && !data.ok ? (
+      {error ? (
         <p className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">
-          No pudimos leer el calendario: {"error" in data ? data.error : ""}
+          No pudimos leer el calendario.
+        </p>
+      ) : data && !data.configurado ? (
+        <p className="rounded-2xl bg-muted px-4 py-3 text-sm font-semibold text-muted-foreground">
+          Google Calendar no está configurado en el servidor (faltan
+          GOOGLE_CALENDAR_ID y las credenciales de la cuenta de servicio).
         </p>
       ) : null}
 
@@ -142,9 +145,7 @@ function AdminCalendario() {
                       {items.map((e) => (
                         <a
                           key={e.id}
-                          href={e.url || e.htmlLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          href={`/admin/pedidos?pedido=${e.pedidoId}`}
                           title={e.titulo}
                           className={`truncate rounded-lg px-1.5 py-1 text-[11px] font-semibold ${
                             e.diasAntes === 1
@@ -184,9 +185,9 @@ function AdminCalendario() {
                   <span className="font-semibold">{e.titulo}</span>
                   <span className="flex items-center gap-3 text-muted-foreground">
                     {e.fecha}
-                    {e.url ? (
+                    {e.pedidoId ? (
                       <a
-                        href={e.url}
+                        href={`/admin/pedidos?pedido=${e.pedidoId}`}
                         className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
                       >
                         Ver pedido <ExternalLink className="size-3" />

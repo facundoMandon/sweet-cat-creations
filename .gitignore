@@ -30,3 +30,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# Variables de entorno (nunca al repo)
+.env
+.env.*
+!.env.example

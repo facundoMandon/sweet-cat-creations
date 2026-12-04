@@ -16,7 +16,8 @@ src/config/
 
 1. **`src/config/brand.ts`** — nombre, `slug`, tagline, descripción.
 2. **Contacto** — WhatsApp del vendedor (formato internacional, sólo dígitos),
-   email, dirección y `calendarId` del vendedor.
+   email y dirección. El calendario de recordatorios se define en el backend con
+   `GOOGLE_CALENDAR_ID`.
 3. **Redes** — editar el array `social` (`instagram`, `facebook`, `tiktok`,
    `whatsapp`, `x`).
 4. **SEO** — `titleTemplate`, `author` y `baseUrl` (dominio público).
@@ -66,6 +67,6 @@ desde `src/routes/__root.tsx`, sobreescribiendo los defaults de `src/styles.css`
 - `brand.maps.defaultCenter` / `defaultZoom` / `region`: centro inicial del mapa
   del checkout y país usado para el autocompletado.
 - `brand.features.maps`: activa o desactiva el selector de ubicación.
-- Las claves de Google Maps las provee el conector (`VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY`
-  en el navegador y `GOOGLE_MAPS_API_KEY` + `LOVABLE_API_KEY` en el servidor);
-  nunca se escriben en `src/config`.
+- Claves de Google Maps: `VITE_GOOGLE_MAPS_BROWSER_KEY` en el navegador
+  (restringida por dominio) y `GOOGLE_MAPS_SERVER_KEY` en el backend (para
+  geocodificar). Nunca se escriben en `src/config`.

@@ -124,9 +124,23 @@ function ProductoDetalle() {
             <h1 className="font-display text-3xl font-extrabold md:text-4xl">
               {producto.ProdNombre}
             </h1>
-            <p className="mt-2 font-display text-3xl font-extrabold text-primary">
-              {formatCurrency(producto.ProdPrecio)}
-            </p>
+            {producto.ProdPrecioMayorista != null ? (
+              <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <p className="font-display text-3xl font-extrabold text-primary">
+                  {formatCurrency(producto.ProdPrecioMayorista)}
+                  <span className="ml-2 align-middle text-sm font-bold uppercase">
+                    mayorista
+                  </span>
+                </p>
+                <p className="font-display text-lg font-bold text-muted-foreground">
+                  {formatCurrency(producto.ProdPrecio)} minorista
+                </p>
+              </div>
+            ) : (
+              <p className="mt-2 font-display text-3xl font-extrabold text-primary">
+                {formatCurrency(producto.ProdPrecio)}
+              </p>
+            )}
           </div>
 
           <p className="leading-relaxed text-muted-foreground">

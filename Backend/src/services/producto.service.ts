@@ -8,7 +8,9 @@ import {
   ProductoPedido,
   Pedido,
 } from "../models/index.js";
-import { conflict, notFound } from "../utils/AppError.js";
+import { badRequest, conflict, notFound } from "../utils/AppError.js";
+import { sequelize } from "../config/database.js";
+import { AjustePrecio, type AjusteDetalle } from "../models/AjustePrecio.js";
 import {
   parsePagination,
   parseSort,
@@ -181,6 +183,7 @@ interface ProductoInput {
   ProdImgPublicId: string | null;
   EsCombo: boolean;
   ProdPrecio: number;
+  ProdPrecioMayorista: number | null;
   eventoIds: number[] | undefined;
   itemIds: number[] | undefined;
 }
@@ -196,6 +199,12 @@ async function parseProductoInput(body: Record<string, unknown>): Promise<Produc
     ProdImgPublicId: optionalString(body["ProdImgPublicId"], "ProdImgPublicId", 200),
     EsCombo: requiredBoolean(body["EsCombo"] ?? false, "EsCombo"),
     ProdPrecio: requiredPositiveNumber(body["ProdPrecio"], "ProdPrecio"),
+    ProdPrecioMayorista:
+      body["ProdPrecioMayorista"] === undefined ||
+      body["ProdPrecioMayorista"] === null ||
+      body["ProdPrecioMayorista"] === ""
+        ? null
+        : requiredPositiveNumber(body["ProdPrecioMayorista"], "ProdPrecioMayorista"),
     eventoIds: body["eventoIds"] === undefined
       ? undefined
       : requiredIdArray(body["eventoIds"], "eventoIds"),
@@ -261,6 +270,7 @@ export async function createProducto(
     ProdImgPublicId: input.ProdImgPublicId,
     EsCombo: input.EsCombo,
     ProdPrecio: input.ProdPrecio,
+    ProdPrecioMayorista: input.ProdPrecioMayorista,
   } as never);
   await syncRelaciones(producto, input);
   return getProducto(producto.ProdID, false);
@@ -287,6 +297,7 @@ export async function updateProducto(
     ProdImgPublicId: nuevoPublicId,
     EsCombo: input.EsCombo,
     ProdPrecio: input.ProdPrecio,
+    ProdPrecioMayorista: input.ProdPrecioMayorista,
   });
 
   if (
@@ -356,4 +367,214 @@ export async function deleteProducto(id: number): Promise<void> {
   }
 
   await producto.destroy();
+}
+
+
+// ---------------------------------------------------------------------------
+// Ajuste masivo de precios (inflación) con vista previa y rollback
+// ---------------------------------------------------------------------------
+
+const REDONDEOS = [0, 1, 10, 50, 100] as const;
+
+function parseAjuste(body: Record<string, unknown>) {
+  const porcentaje = Number(body["porcentaje"]);
+  if (!Number.isFinite(porcentaje) || porcentaje === 0 || porcentaje < -90 || porcentaje > 500) {
+    throw badRequest("El porcentaje debe estar entre -90 y 500, distinto de 0");
+  }
+  const redondeo = Number(body["redondeo"] ?? 0);
+  if (!REDONDEOS.includes(redondeo as (typeof REDONDEOS)[number])) {
+    throw badRequest(`El redondeo debe ser uno de: ${REDONDEOS.join(", ")}`);
+  }
+  return { porcentaje, redondeo };
+}
+
+function aplicar(precio: number, porcentaje: number, redondeo: number): number {
+  const bruto = precio * (1 + porcentaje / 100);
+  if (redondeo <= 0) return Math.round(bruto * 100) / 100;
+  // Redondeo hacia arriba al múltiplo indicado (p. ej. $1.234 -> $1.250 con 50).
+  return Math.max(redondeo, Math.ceil(bruto / redondeo) * redondeo);
+}
+
+async function calcularAjuste(porcentaje: number, redondeo: number): Promise<AjusteDetalle[]> {
+  const productos = await Producto.findAll({ order: [["ProdNombre", "ASC"]] });
+  return productos.map((p) => {
+    const anterior = Number(p.ProdPrecio);
+    const mayAnterior = p.ProdPrecioMayorista == null ? null : Number(p.ProdPrecioMayorista);
+    return {
+      ProdID: p.ProdID,
+      ProdNombre: p.ProdNombre,
+      PrecioAnterior: anterior,
+      PrecioNuevo: aplicar(anterior, porcentaje, redondeo),
+      MayoristaAnterior: mayAnterior,
+      MayoristaNuevo: mayAnterior == null ? null : aplicar(mayAnterior, porcentaje, redondeo),
+    };
+  });
+}
+
+/** Vista previa: no modifica nada. */
+export async function previewAjuste(body: Record<string, unknown>) {
+  const { porcentaje, redondeo } = parseAjuste(body);
+  return { porcentaje, redondeo, productos: await calcularAjuste(porcentaje, redondeo) };
+}
+
+/** Aplica el ajuste a todos los productos en una sola transacción. */
+export async function aplicarAjuste(body: Record<string, unknown>, usuarioId: number | null) {
+  const { porcentaje, redondeo } = parseAjuste(body);
+  return sequelize.transaction(async (t) => {
+    const detalle = await calcularAjuste(porcentaje, redondeo);
+    for (const d of detalle) {
+      await Producto.update(
+        { ProdPrecio: d.PrecioNuevo, ProdPrecioMayorista: d.MayoristaNuevo },
+        { where: { ProdID: d.ProdID }, transaction: t }
+      );
+    }
+    const ajuste = await AjustePrecio.create(
+      { Porcentaje: porcentaje, Redondeo: redondeo, UsuarioID: usuarioId, Detalle: detalle },
+      { transaction: t }
+    );
+    return toJSON(ajuste);
+  });
+}
+
+export async function listAjustes() {
+  const ajustes = await AjustePrecio.findAll({ order: [["AjusteID", "DESC"]], limit: 20 });
+  return toJSON<Array<Record<string, unknown>>>(ajustes).map((a) => ({
+    ...a,
+    Detalle: undefined,
+    cantidadProductos: Array.isArray(a["Detalle"]) ? (a["Detalle"] as unknown[]).length : 0,
+  }));
+}
+
+/**
+ * Revierte el último ajuste no revertido. Sólo restaura los productos cuyo
+ * precio sigue siendo el que dejó el ajuste: si alguno se editó a mano
+ * después, se respeta ese cambio y se informa.
+ */
+export async function revertirAjuste(id: number) {
+  return sequelize.transaction(async (t) => {
+    const ultimo = await AjustePrecio.findOne({
+      where: { Revertido: false },
+      order: [["AjusteID", "DESC"]],
+      transaction: t,
+    });
+    if (!ultimo || ultimo.AjusteID !== id) {
+      throw conflict("Sólo se puede revertir el último ajuste aplicado");
+    }
+    let restaurados = 0;
+    const omitidos: string[] = [];
+    for (const d of ultimo.Detalle) {
+      const p = await Producto.findByPk(d.ProdID, { transaction: t });
+      if (!p) continue;
+      const mismoPrecio = Number(p.ProdPrecio) === Number(d.PrecioNuevo);
+      const mismoMayorista =
+        (p.ProdPrecioMayorista == null ? null : Number(p.ProdPrecioMayorista)) ===
+        (d.MayoristaNuevo == null ? null : Number(d.MayoristaNuevo));
+      if (!mismoPrecio || !mismoMayorista) {
+        omitidos.push(p.ProdNombre);
+        continue;
+      }
+      await p.update(
+        { ProdPrecio: d.PrecioAnterior, ProdPrecioMayorista: d.MayoristaAnterior },
+        { transaction: t }
+      );
+      restaurados += 1;
+    }
+    await ultimo.update({ Revertido: true, RevertidoEn: new Date() }, { transaction: t });
+    return { restaurados, omitidos };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Backup de productos (exportar / importar JSON)
+// ---------------------------------------------------------------------------
+
+/** Exporta todos los productos (incluye inactivos) con sus relaciones. */
+export async function exportarProductos() {
+  const productos = await Producto.findAll({
+    include: [
+      { model: Evento, as: "eventos", through: { attributes: [] }, attributes: ["EventoID"] },
+      { model: Producto, as: "itemsCombo", through: { attributes: [] }, attributes: ["ProdID"] },
+    ],
+    order: [["ProdID", "ASC"]],
+  });
+  return {
+    version: 1,
+    exportadoEn: new Date().toISOString(),
+    productos: toJSON<Array<Record<string, unknown>>>(productos).map((p) => {
+      const { eventos, itemsCombo, ...resto } = p as Record<string, unknown> & {
+        eventos?: Array<{ EventoID: number }>;
+        itemsCombo?: Array<{ ProdID: number }>;
+      };
+      return {
+        ...resto,
+        eventoIds: (eventos ?? []).map((e) => e.EventoID),
+        itemIds: (itemsCombo ?? []).map((i) => i.ProdID),
+      };
+    }),
+  };
+}
+
+/**
+ * Importa un backup: actualiza los productos que existen (por ProdID) y crea
+ * los que no. No borra nada. Todo o nada: si un producto falla, no se aplica
+ * ningún cambio.
+ */
+export async function importarProductos(body: Record<string, unknown>) {
+  const lista = body["productos"];
+  if (!Array.isArray(lista) || !lista.length) {
+    throw badRequest('El archivo debe tener una lista "productos"');
+  }
+  if (lista.length > 2000) throw badRequest("Demasiados productos en el archivo");
+
+  return sequelize.transaction(async (t) => {
+    let creados = 0;
+    let actualizados = 0;
+    const pendientesRelaciones: Array<{ producto: Producto; input: ProductoInput }> = [];
+    for (const [i, raw] of lista.entries()) {
+      const item = (raw ?? {}) as Record<string, unknown>;
+      let input: ProductoInput;
+      try {
+        input = await parseProductoInput(item);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "inválido";
+        throw badRequest(`Producto #${i + 1} (${String(item["ProdNombre"] ?? "?")}): ${msg}`);
+      }
+      const datos = {
+        ProdNombre: input.ProdNombre,
+        ProdDescripcion: input.ProdDescripcion,
+        CatID: input.CatID,
+        SubCatID: input.SubCatID,
+        ProdEstadoID: input.ProdEstadoID,
+        ProdImg: input.ProdImg,
+        ProdImgPublicId: input.ProdImgPublicId,
+        EsCombo: input.EsCombo,
+        ProdPrecio: input.ProdPrecio,
+        ProdPrecioMayorista: input.ProdPrecioMayorista,
+      };
+      const id = optionalId(item["ProdID"], "ProdID");
+      const existente = id ? await Producto.findByPk(id, { transaction: t }) : null;
+      let producto: Producto;
+      if (existente) {
+        producto = await existente.update(datos, { transaction: t });
+        actualizados += 1;
+      } else {
+        producto = await Producto.create(datos as never, { transaction: t });
+        creados += 1;
+      }
+      pendientesRelaciones.push({ producto, input });
+    }
+    for (const { producto, input } of pendientesRelaciones) {
+      if (input.eventoIds) {
+        await (producto as unknown as {
+          setEventos: (ids: number[], o: object) => Promise<unknown>;
+        }).setEventos(input.eventoIds, { transaction: t });
+      }
+      if (input.EsCombo && input.itemIds) {
+        await (producto as unknown as {
+          setItemsCombo: (ids: number[], o: object) => Promise<unknown>;
+        }).setItemsCombo(input.itemIds.filter((x) => x !== producto.ProdID), { transaction: t });
+      }
+    }
+    return { creados, actualizados };
+  });
 }

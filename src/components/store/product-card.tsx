@@ -77,10 +77,8 @@ export function ProductCard({
             <p className="line-clamp-2 flex-1 text-sm text-muted-foreground">
               {producto.ProdDescripcion}
             </p>
-            <div className="mt-1 flex items-center justify-between">
-              <span className="font-display text-lg font-extrabold text-success-foreground">
-                {formatCurrency(producto.ProdPrecio)}
-              </span>
+            <div className="mt-1 flex items-end justify-between gap-2">
+              <PrecioProducto producto={producto} />
               <span className="rounded-full bg-secondary px-3 py-1 font-display text-xs font-bold text-secondary-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                 Ver más
               </span>
@@ -89,5 +87,32 @@ export function ProductCard({
         </motion.div>
       </Link>
     </motion.div>
+  );
+}
+
+/**
+ * Precio de la tarjeta. Si el producto tiene precio mayorista, ése es el que
+ * se destaca y el minorista queda debajo; si no, se muestra el precio único.
+ */
+export function PrecioProducto({ producto }: { producto: Producto }) {
+  if (producto.ProdPrecioMayorista == null) {
+    return (
+      <span className="font-display text-lg font-extrabold text-success-foreground">
+        {formatCurrency(producto.ProdPrecio)}
+      </span>
+    );
+  }
+  return (
+    <div className="flex flex-col leading-tight">
+      <span className="font-display text-[11px] font-bold uppercase tracking-wide text-primary">
+        Mayorista
+      </span>
+      <span className="font-display text-lg font-extrabold text-success-foreground">
+        {formatCurrency(producto.ProdPrecioMayorista)}
+      </span>
+      <span className="text-xs text-muted-foreground">
+        Minorista {formatCurrency(producto.ProdPrecio)}
+      </span>
+    </div>
   );
 }

@@ -23,21 +23,26 @@ export const brand: BrandConfig = {
   contact: {
     // Formato internacional, sólo dígitos (país + área + número).
     whatsapp: "5493412288582",
-    email: "hola@blackcats.com",
+    // Mail de contacto del emprendimiento (vacío hasta definirlo).
+    email: "",
     address: "Rosario, Santa Fe",
-    calendarId: "facundo-mandon@hotmail.com",
   },
 
   social: [
-    { id: "instagram", label: "Instagram", href: "#" },
-    { id: "facebook", label: "Facebook", href: "#" },
-    { id: "tiktok", label: "TikTok", href: "#" },
+    {
+      id: "instagram",
+      label: "Instagram",
+      href: "https://www.instagram.com/blackcats.eventos",
+    },
   ],
 
   seo: {
     titleTemplate: "%s | Black Cats",
     author: "Black Cats",
-    baseUrl: "https://blackcats.lovable.app",
+    // Dominio público del sitio (se puede pisar con VITE_SITE_URL).
+    baseUrl:
+      (import.meta.env["VITE_SITE_URL"] as string | undefined) ??
+      "https://blackcats.lovable.app",
   },
 
   storagePrefix: "blackcats",
@@ -63,7 +68,7 @@ export const brand: BrandConfig = {
     whatsappCheckout: true,
     notifications: true,
     publicRegister: true,
-    demoCredentials: true,
+    demoCredentials: false,
     maps: true,
   },
 };

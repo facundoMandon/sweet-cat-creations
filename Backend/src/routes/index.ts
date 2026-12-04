@@ -7,6 +7,8 @@ import productoRoutes from './producto.routes.js';
 import uploadRoutes from './upload.routes.js';
 import notificacionRoutes from './notificacion.routes.js';
 import seedRoutes from './seed.routes.js';
+import calendarioRoutes from './calendario.routes.js';
+import mapsRoutes from './maps.routes.js';
 import { categoriaRouter, subCategoriaRouter, eventoRouter, estadoRouter } from './catalogo.routes.js';
 import { sequelize } from '../config/database.js';
 
@@ -40,5 +42,7 @@ router.use('/productos', productoRoutes);
 router.use('/uploads', uploadRoutes);
 router.use('/notificaciones', notificacionRoutes);
 router.use('/seed', seedRoutes);
+router.use('/calendario', calendarioRoutes);
+router.use('/maps', mapsRoutes);
 
 export default router;

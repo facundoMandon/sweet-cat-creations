@@ -13,7 +13,23 @@ export interface CheckoutInput {
   PedidoReferencias?: string | null
 }
 
+export interface ReglasEntrega {
+  /** Días de anticipación que pide el negocio (hoy + N es la primera fecha). */
+  diasAnticipacion: number
+  /** Hoy en la zona horaria del negocio, AAAA-MM-DD. */
+  hoy: string
+  /** Primera fecha de entrega que acepta el servidor, AAAA-MM-DD. */
+  fechaMinima: string
+  zona?: string
+}
+
 export const orderService = {
+  /** Regla de anticipación vigente para el usuario (el admin puede elegir desde hoy). */
+  async reglas(): Promise<ReglasEntrega> {
+    const { data } = await api.get('/pedidos/reglas')
+    return unwrap<ReglasEntrega>(data)
+  },
+
   async list(): Promise<Pedido[]> {
     const { data } = await api.get('/pedidos', { params: { pageSize: 200 } })
     return unwrapList<Pedido>(data)

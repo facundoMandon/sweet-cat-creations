@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { productService } from "@/lib/services/products";
 import { formatCurrency } from "@/lib/format";
+import { estadoProducto } from "@/lib/estados";
 import { cloudinaryUrl } from "@/lib/cloudinary";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -69,7 +70,7 @@ function ProductoDetalle() {
     );
   }
 
-  const agotado = producto.ProdEstadoID === 3;
+  const agotado = estadoProducto(producto) !== "activo";
   const relacionados = (todos ?? [])
     .filter(
       (p) =>
@@ -99,7 +100,7 @@ function ProductoDetalle() {
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="relative overflow-hidden rounded-4xl border-2 border-border bg-secondary/30 shadow-kawaii"
+          className="relative overflow-hidden rounded-[28px] bg-secondary shadow-[0_0_0_1.5px_var(--color-border)]"
         >
           <img
             src={cloudinaryUrl(producto.ProdImgPublicId, producto.ProdImg, "detail", "/mascot-cat.png")}
@@ -108,11 +109,11 @@ function ProductoDetalle() {
           />
           <div className="absolute left-4 top-4 flex flex-col gap-2">
             {producto.EsCombo ? (
-              <Badge>
+              <Badge variant="dark">
                 <Gift className="size-3" /> Combo
               </Badge>
             ) : null}
-            {agotado ? <Badge variant="danger">Agotado</Badge> : null}
+            {agotado ? <Badge variant="muted">Sin stock</Badge> : null}
           </div>
         </motion.div>
 
@@ -126,18 +127,18 @@ function ProductoDetalle() {
             </h1>
             {producto.ProdPrecioMayorista != null ? (
               <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <p className="font-display text-3xl font-extrabold text-primary">
-                  {formatCurrency(producto.ProdPrecioMayorista)}
-                  <span className="ml-2 align-middle text-sm font-bold uppercase">
-                    mayorista
+                <p className="font-display text-3xl font-extrabold">
+                  <span className="mr-2 align-middle text-xs font-extrabold uppercase tracking-wide text-primary">
+                    Por mayor
                   </span>
+                  {formatCurrency(producto.ProdPrecioMayorista)}
                 </p>
-                <p className="font-display text-lg font-bold text-muted-foreground">
-                  {formatCurrency(producto.ProdPrecio)} minorista
+                <p className="text-base font-bold text-muted-foreground">
+                  Minorista {formatCurrency(producto.ProdPrecio)}
                 </p>
               </div>
             ) : (
-              <p className="mt-2 font-display text-3xl font-extrabold text-primary">
+              <p className="mt-2 font-display text-3xl font-extrabold">
                 {formatCurrency(producto.ProdPrecio)}
               </p>
             )}
@@ -234,7 +235,7 @@ function ProductoDetalle() {
             </Button>
             <Button
               size="lg"
-              variant="success"
+              variant="outline"
               disabled={agotado}
               onClick={() => agregar(true)}
             >

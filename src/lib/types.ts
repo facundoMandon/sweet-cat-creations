@@ -39,6 +39,7 @@ export interface Producto {
   createdAt?: string | undefined
   updatedAt?: string | undefined
   // Relaciones
+  categoria?: Categoria | undefined
   subcategoria?: SubCategoria | undefined
   estado?: ProdEstado | undefined
   eventos?: Evento[] | undefined

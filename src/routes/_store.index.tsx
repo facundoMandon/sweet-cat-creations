@@ -1,13 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Cookie, Croissant, Star, Truck, HeartHandshake } from "lucide-react";
+import { Check, MessageCircle, Star } from "lucide-react";
 import { productService } from "@/lib/services/products";
 import { categoryService } from "@/lib/services/catalog";
 import { ProductCard } from "@/components/store/product-card";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { cloudinaryUrl } from "@/lib/cloudinary";
+import { estadoProducto } from "@/lib/estados";
 import { CatLoader } from "@/components/cat-loader";
-import { Card, CardContent } from "@/components/ui/card";
 import { brand, content, seoMeta } from "@/config";
 
 export const Route = createFileRoute("/_store/")({
@@ -33,6 +34,21 @@ const testimonios = [
   },
 ];
 
+const pasos = [
+  {
+    t: "Armá tu pedido",
+    d: "Elegí productos y cantidades. Si querés, sumá una dedicatoria.",
+  },
+  {
+    t: "Elegí día y lugar",
+    d: "Marcás la fecha de entrega y la dirección en el mapa.",
+  },
+  {
+    t: "Confirmamos por WhatsApp",
+    d: "Te escribimos para cerrar horario y seña. Te avisamos antes de la entrega.",
+  },
+];
+
 function HomePage() {
   const { data: productos, isLoading } = useQuery({
     queryKey: ["productos"],
@@ -43,93 +59,114 @@ function HomePage() {
     queryFn: categoryService.list,
   });
 
-  const destacados = (productos ?? [])
-    .filter((p) => p.ProdEstadoID === 1)
-    .slice(0, 8);
+  const disponibles = (productos ?? []).filter((p) => estadoProducto(p) === "activo");
+  const destacados = disponibles.slice(0, 8);
+
+  // Cada categoría con la foto de su primer producto y cuántos tiene.
+  const tarjetasCategoria = (categorias ?? [])
+    .map((c) => {
+      const deLaCategoria = (productos ?? []).filter((p) => p.CatID === c.CatID);
+      const conFoto = deLaCategoria.find((p) => p.ProdImg || p.ProdImgPublicId);
+      return {
+        ...c,
+        cantidad: deLaCategoria.length,
+        img: conFoto
+          ? cloudinaryUrl(conFoto.ProdImgPublicId, conFoto.ProdImg, "card", brand.assets.logo)
+          : brand.assets.logo,
+      };
+    })
+    .filter((c) => c.cantidad > 0);
 
   return (
     <div className="flex flex-col">
       {/* Hero */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-secondary/50 to-background">
-        <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 md:grid-cols-2 md:py-20">
+      <section className="bg-secondary">
+        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 md:grid-cols-[5fr_6fr] md:py-16">
           <motion.div
-            initial={{ opacity: 0, x: -30 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ type: "spring", stiffness: 200, damping: 22 }}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
             className="flex flex-col gap-5"
           >
-            <span className="inline-flex w-fit items-center gap-2 rounded-full bg-primary/15 px-4 py-1.5 font-display text-sm font-bold text-primary">
+            <span className="inline-flex w-fit items-center rounded-full bg-card px-3.5 py-1.5 text-sm font-bold text-secondary-foreground">
               {content.home.badge}
             </span>
-            <h1 className="font-display text-4xl font-extrabold leading-tight text-balance md:text-6xl">
-              {content.home.headline}{" "}
-              <span className="text-primary">{content.home.headlineAccent}</span>
+            <h1 className="font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-balance md:text-6xl">
+              {content.home.headline} {content.home.headlineAccent}
             </h1>
-            <p className="max-w-md text-lg leading-relaxed text-muted-foreground">
+            <p className="max-w-md text-lg leading-relaxed text-foreground/75">
               {content.home.subheadline}
             </p>
             <div className="flex flex-wrap gap-3">
-              <Link to="/catalogo" search={{}}>
-                <Button size="lg">{content.home.ctaPrimary}</Button>
+              <Link to="/catalogo" search={{}} className={buttonVariants({ size: "lg" })}>
+                {content.home.ctaPrimary}
               </Link>
-              <Link to="/catalogo" search={{ combo: true }}>
-                <Button size="lg" variant="secondary">
-                  {content.home.ctaSecondary}
-                </Button>
+              <Link
+                to="/catalogo"
+                search={{ combo: true }}
+                className={buttonVariants({ size: "lg", variant: "outline" })}
+              >
+                {content.home.ctaSecondary}
               </Link>
             </div>
+            <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-foreground/75">
+              <li className="flex items-center gap-1.5"><Check className="size-4 text-success" />Pedidos por encargo</li>
+              <li className="flex items-center gap-1.5"><Check className="size-4 text-success" />Dedicatoria personalizada</li>
+              <li className="flex items-center gap-1.5"><Check className="size-4 text-success" />Precio por mayor</li>
+            </ul>
           </motion.div>
 
-          <motion.img
-            src={brand.assets.hero}
-            alt={content.home.heroAlt}
-            initial={{ opacity: 0, scale: 0.9 }}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: "spring", stiffness: 180, damping: 20, delay: 0.1 }}
-            className="mx-auto aspect-square w-full max-w-md object-contain drop-shadow-xl"
-          />
-        </div>
-      </section>
-
-      {/* ¿Qué preferís hoy? */}
-      <section className="mx-auto w-full max-w-6xl px-4 py-14">
-        <h2 className="mb-6 text-center font-display text-2xl font-bold md:text-3xl">
-          {content.home.categoriesTitle}
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Link to="/catalogo" search={{ cat: 1 }}>
-            <motion.div
-              whileHover={{ y: -6, rotate: -1 }}
-              whileTap={{ scale: 0.98 }}
-              className="flex h-40 flex-col items-center justify-center gap-2 rounded-4xl border-2 border-border bg-secondary text-secondary-foreground shadow-kawaii"
-            >
-              <Cookie className="size-10" />
-              <span className="font-display text-3xl font-extrabold">DULCE</span>
-              <span className="text-sm opacity-80">Chocolates y postres</span>
-            </motion.div>
-          </Link>
-          <Link to="/catalogo" search={{ cat: 2 }}>
-            <motion.div
-              whileHover={{ y: -6, rotate: 1 }}
-              whileTap={{ scale: 0.98 }}
-              className="flex h-40 flex-col items-center justify-center gap-2 rounded-4xl border-2 border-border bg-primary text-primary-foreground shadow-kawaii"
-            >
-              <Croissant className="size-10" />
-              <span className="font-display text-3xl font-extrabold">SALADO</span>
-              <span className="text-sm opacity-90">Para picar y compartir</span>
-            </motion.div>
-          </Link>
+            transition={{ duration: 0.45, delay: 0.05 }}
+            className="relative"
+          >
+            <img
+              src={brand.assets.hero}
+              alt={content.home.heroAlt}
+              className="aspect-[5/4] w-full rounded-[32px] object-cover shadow-kawaii-lg"
+            />
+            <div className="absolute -bottom-5 left-4 flex items-center gap-3 rounded-[20px] bg-card px-4 py-3 shadow-kawaii-lg md:-left-6 md:bottom-6">
+              <span className="grid size-10 place-items-center rounded-xl bg-success/15 text-success-foreground">
+                <MessageCircle className="size-5" />
+              </span>
+              <div>
+                <p className="text-[15px] font-extrabold">Te escribimos por WhatsApp</p>
+                <p className="text-sm text-muted-foreground">para confirmar día, hora y seña</p>
+              </div>
+            </div>
+          </motion.div>
         </div>
       </section>
 
       {/* Categorías */}
-      {categorias?.length ? (
-        <section className="mx-auto w-full max-w-6xl px-4 pb-6">
-          <div className="flex flex-wrap justify-center gap-2">
-            {categorias.map((c) => (
-              <Link key={c.CatID} to="/catalogo" search={{ cat: c.CatID }}>
-                <span className="inline-block rounded-full border-2 border-border bg-card px-4 py-2 font-display text-sm font-bold transition-colors hover:border-primary hover:text-primary">
-                  {c.CatDescripcion}
+      {tarjetasCategoria.length ? (
+        <section className="mx-auto w-full max-w-6xl px-4 pt-16">
+          <h2 className="font-display text-3xl font-extrabold tracking-tight">
+            {content.home.categoriesTitle}
+          </h2>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {tarjetasCategoria.map((c) => (
+              <Link
+                key={c.CatID}
+                to="/catalogo"
+                search={{ cat: c.CatID }}
+                className="group relative block h-44 overflow-hidden rounded-[24px] md:h-52"
+              >
+                <img
+                  src={c.img}
+                  alt=""
+                  loading="lazy"
+                  className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/80 to-transparent px-5 pb-4 pt-12 text-background">
+                  <span className="block font-display text-3xl font-extrabold leading-none">
+                    {c.CatDescripcion}
+                  </span>
+                  <span className="text-sm">
+                    {c.cantidad} {c.cantidad === 1 ? "producto" : "productos"}
+                  </span>
                 </span>
               </Link>
             ))}
@@ -137,18 +174,18 @@ function HomePage() {
         </section>
       ) : null}
 
-      {/* Más vendidos */}
-      <section className="mx-auto w-full max-w-6xl px-4 py-10">
-        <div className="mb-6 flex items-end justify-between gap-4">
-          <h2 className="font-display text-2xl font-bold md:text-3xl">
+      {/* Más pedidos */}
+      <section className="mx-auto w-full max-w-6xl px-4 pt-16">
+        <div className="mb-5 flex items-end justify-between gap-4">
+          <h2 className="font-display text-3xl font-extrabold tracking-tight">
             Los más pedidos
           </h2>
           <Link
             to="/catalogo"
             search={{}}
-            className="font-display text-sm font-bold text-primary hover:underline"
+            className="text-sm font-extrabold text-primary hover:underline"
           >
-            Ver todo
+            Ver todo el catálogo →
           </Link>
         </div>
         {isLoading ? (
@@ -156,7 +193,7 @@ function HomePage() {
             <CatLoader label="Horneando el catálogo..." />
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-4">
             {destacados.map((p, i) => (
               <ProductCard key={p.ProdID} producto={p} index={i} />
             ))}
@@ -164,53 +201,48 @@ function HomePage() {
         )}
       </section>
 
-      {/* Beneficios */}
-      <section className="bg-dots">
-        <div className="mx-auto grid max-w-6xl gap-4 px-4 py-12 sm:grid-cols-3">
-          {[
-            { icon: HeartHandshake, t: "100% personalizable", d: "Dedicatorias y colores a tu gusto." },
-            { icon: Truck, d: "Coordiná día y horario de entrega.", t: "Entrega programada" },
-            { icon: Star, t: "Ingredientes premium", d: "Materiales seleccionados y receta artesanal." },
-          ].map(({ icon: Icon, t, d }) => (
-            <Card key={t} className="bg-card/90">
-              <CardContent className="flex flex-col items-center gap-2 p-6 text-center">
-                <span className="grid size-12 place-items-center rounded-full bg-success/20 text-success-foreground">
-                  <Icon className="size-6" />
+      {/* Cómo pedir */}
+      <section className="mx-auto w-full max-w-6xl px-4 pt-16">
+        <div className="grid gap-8 rounded-[32px] bg-card p-6 shadow-[0_0_0_1.5px_var(--color-border)] md:grid-cols-[1fr_3fr] md:items-center md:p-10">
+          <div>
+            <h2 className="font-display text-3xl font-extrabold tracking-tight">Cómo pedir</h2>
+            <p className="mt-2 text-muted-foreground">
+              No se paga en la web: coordinamos todo con vos.
+            </p>
+          </div>
+          <ol className="grid gap-4 sm:grid-cols-3">
+            {pasos.map((paso, i) => (
+              <li key={paso.t} className="rounded-[20px] bg-background p-5">
+                <span className="grid size-9 place-items-center rounded-full bg-foreground font-display text-lg font-extrabold text-background">
+                  {i + 1}
                 </span>
-                <p className="font-display font-bold">{t}</p>
-                <p className="text-sm text-muted-foreground">{d}</p>
-              </CardContent>
-            </Card>
-          ))}
+                <p className="mt-3 font-display text-xl font-bold leading-tight">{paso.t}</p>
+                <p className="mt-1 text-sm leading-relaxed text-foreground/75">{paso.d}</p>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
       {/* Testimonios */}
-      <section className="mx-auto w-full max-w-6xl px-4 py-14">
-        <h2 className="mb-6 text-center font-display text-2xl font-bold md:text-3xl">
+      <section className="mx-auto w-full max-w-6xl px-4 py-16">
+        <h2 className="mb-5 font-display text-3xl font-extrabold tracking-tight">
           Lo que dicen nuestros clientes
         </h2>
         <div className="grid gap-4 md:grid-cols-3">
-          {testimonios.map((t, i) => (
-            <motion.div
+          {testimonios.map((t) => (
+            <figure
               key={t.nombre}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.08 }}
+              className="flex h-full flex-col gap-3 rounded-[24px] bg-card p-6 shadow-[0_0_0_1.5px_var(--color-border)]"
             >
-              <Card className="h-full bg-secondary/40">
-                <CardContent className="flex h-full flex-col gap-3 p-6">
-                  <div className="flex gap-0.5 text-primary">
-                    {Array.from({ length: 5 }).map((_, s) => (
-                      <Star key={s} className="size-4 fill-current" />
-                    ))}
-                  </div>
-                  <p className="flex-1 text-sm leading-relaxed">"{t.texto}"</p>
-                  <p className="font-display text-sm font-bold">{t.nombre}</p>
-                </CardContent>
-              </Card>
-            </motion.div>
+              <div className="flex gap-0.5 text-primary" aria-label="5 de 5">
+                {Array.from({ length: 5 }).map((_, s) => (
+                  <Star key={s} className="size-4 fill-current" />
+                ))}
+              </div>
+              <blockquote className="flex-1 leading-relaxed">“{t.texto}”</blockquote>
+              <figcaption className="font-extrabold">{t.nombre}</figcaption>
+            </figure>
           ))}
         </div>
       </section>

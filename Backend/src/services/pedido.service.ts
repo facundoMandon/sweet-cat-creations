@@ -10,6 +10,7 @@ import {
   Usuario,
 } from "../models/index.js";
 import { badRequest, conflict, forbidden, notFound } from "../utils/AppError.js";
+import { diasAnticipacion, fechaMinimaEntrega, hoyEnZona, reglasEntrega } from "../utils/fechas.js";
 import { toJSON } from "../utils/serialize.js";
 import {
   parsePagination,
@@ -24,6 +25,7 @@ import {
   requiredId,
   requiredQuantity,
   optionalCoordinate,
+  campoInvalido,
 } from "../utils/validation.js";
 import {
   pedidoEstadoId,
@@ -121,17 +123,32 @@ function parseUbicacion(
   };
 }
 
-/** La entrega debe ser, como mínimo, mañana. */
-function parseFechaEntrega(value: unknown): Date {
+/**
+ * Valida la fecha de entrega. Un cliente necesita la anticipación configurada
+ * (por defecto, nada para hoy ni para mañana). Un admin puede cargar pedidos
+ * desde hoy, por ejemplo uno tomado por teléfono, pero nunca en el pasado.
+ */
+function parseFechaEntrega(value: unknown, user?: AuthUser): Date {
   const raw = requiredDate(value, "PedidoFechaEntrega");
-  const fecha = new Date(`${raw}T00:00:00Z`);
-  const minima = new Date();
-  minima.setUTCHours(0, 0, 0, 0);
-  minima.setUTCDate(minima.getUTCDate() + 1);
-  if (fecha.getTime() < minima.getTime()) {
-    throw badRequest("La fecha de entrega debe ser al menos el día de mañana");
+  const ymd = raw.slice(0, 10);
+  const esAdmin = user?.rol === "admin";
+  const minima = esAdmin ? hoyEnZona() : fechaMinimaEntrega();
+  if (ymd < minima) {
+    const [a, m, d] = minima.split("-");
+    throw campoInvalido(
+      "PedidoFechaEntrega",
+      esAdmin
+        ? "La fecha de entrega no puede ser anterior a hoy"
+        : `La entrega tiene que ser a partir del ${d}/${m}/${a}: necesitamos ${diasAnticipacion()} días de anticipación`
+    );
   }
-  return fecha;
+  return new Date(`${ymd}T00:00:00Z`);
+}
+
+/** Reglas de entrega para que el front arme el selector de fechas. */
+export function reglasDeEntrega(user: AuthUser | undefined) {
+  const reglas = reglasEntrega();
+  return user?.rol === "admin" ? { ...reglas, fechaMinima: reglas.hoy } : reglas;
 }
 
 async function resolverCliente(
@@ -167,7 +184,7 @@ export async function createPedido(
   user: AuthUser | undefined
 ) {
   const cliente = await resolverCliente(body, user);
-  const fechaEntrega = parseFechaEntrega(body["PedidoFechaEntrega"]);
+  const fechaEntrega = parseFechaEntrega(body["PedidoFechaEntrega"], user);
   const renglones = parseRenglones(body["renglones"] ?? body["items"]);
   const ubicacion = parseUbicacion(body, cliente);
   const inactivoId = await prodEstadoId("Inactivo");
@@ -349,7 +366,7 @@ export async function reprogramarPedido(
   if (actual !== "Pendiente") {
     throw conflict("Sólo se pueden reprogramar pedidos pendientes");
   }
-  const fecha = parseFechaEntrega(body["PedidoFechaEntrega"]);
+  const fecha = parseFechaEntrega(body["PedidoFechaEntrega"], user);
   await pedido.update({ PedidoFechaEntrega: fecha });
 
   const cliente = await Cliente.findByPk(pedido.ClienteID);
@@ -382,7 +399,7 @@ export async function updatePedido(
 
   const fechaEntrega =
     body["PedidoFechaEntrega"] !== undefined
-      ? parseFechaEntrega(body["PedidoFechaEntrega"])
+      ? parseFechaEntrega(body["PedidoFechaEntrega"], user)
       : pedido.PedidoFechaEntrega;
 
   const tieneUbicacion =

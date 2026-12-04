@@ -11,6 +11,8 @@ router.use(authMiddleware, requireCliente);
 // Métricas del dashboard (antes de "/:id" para que no lo capture la ruta con parámetro).
 router.get('/resumen', requireAdmin, pedidoCtrl.resumenPedidos);
 router.get('/produccion', requireAdmin, pedidoCtrl.produccion);
+// Anticipación mínima y primera fecha de entrega válida para el selector del checkout.
+router.get('/reglas', pedidoCtrl.reglasEntrega);
 
 router.get('/', pedidoCtrl.listPedidos);
 router.post('/', pedidoCtrl.createPedido);

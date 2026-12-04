@@ -3,7 +3,7 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 const baseField =
-  'w-full rounded-2xl border-2 border-input bg-card px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors outline-none focus:border-primary focus:ring-4 focus:ring-primary/15 disabled:opacity-60 aria-[invalid=true]:border-destructive aria-[invalid=true]:focus:ring-destructive/15'
+  'w-full rounded-[14px] border-[1.5px] border-input bg-card px-3.5 py-2.5 text-base text-foreground placeholder:text-muted-foreground transition-colors outline-none focus:border-primary focus:ring-4 focus:ring-primary/15 disabled:opacity-60 aria-[invalid=true]:border-destructive aria-[invalid=true]:focus:ring-destructive/15'
 
 export const Input = React.forwardRef<
   HTMLInputElement,
@@ -31,7 +31,11 @@ export const Select = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
   <select
     ref={ref}
-    className={cn(baseField, 'h-11 cursor-pointer appearance-none', className)}
+    className={cn(
+      baseField,
+      "h-11 cursor-pointer appearance-none select-chevron pr-10",
+      className,
+    )}
     {...props}
   >
     {children}

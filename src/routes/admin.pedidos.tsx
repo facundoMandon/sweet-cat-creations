@@ -173,7 +173,7 @@ function AdminPedidos() {
         onDelete={async (p) => {
           await orderService.remove(p.PedidoID);
           qc.invalidateQueries({ queryKey: ["calendarEventos"] });
-          toast("Pedido eliminado");
+          toast("Pedido eliminado", "success");
           refresh();
         }}
       />

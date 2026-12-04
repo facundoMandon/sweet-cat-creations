@@ -5,6 +5,7 @@ import { MailCheck, Send } from "lucide-react";
 import { authService } from "@/lib/services/auth";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
+import { parseApiError } from "@/lib/errors";
 import { Card, CardContent } from "@/components/ui/card";
 import { brand, seoMeta } from "@/config";
 
@@ -27,7 +28,7 @@ function RecuperarPage() {
       const msg = await authService.forgotPassword(email.trim());
       setMensaje(msg);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos enviar el email");
+      setError(parseApiError(err).message);
     } finally {
       setCargando(false);
     }
@@ -69,7 +70,7 @@ function RecuperarPage() {
               </div>
             ) : (
               <form onSubmit={submit} className="flex flex-col gap-4">
-                <Field label="Correo" htmlFor="email">
+                <Field label="Correo" htmlFor="email" required error={error || undefined}>
                   <Input
                     id="email"
                     type="email"
@@ -79,11 +80,7 @@ function RecuperarPage() {
                   />
                 </Field>
 
-                {error ? (
-                  <p className="rounded-xl bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive">
-                    {error}
-                  </p>
-                ) : null}
+
 
                 <Button type="submit" size="lg" disabled={cargando}>
                   <Send />

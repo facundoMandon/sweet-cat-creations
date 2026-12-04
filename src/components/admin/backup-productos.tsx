@@ -3,10 +3,10 @@ import { Download, Upload } from "lucide-react";
 import { productService } from "@/lib/services/products";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { parseApiError } from "@/lib/errors";
 
 function mensajeError(err: unknown): string {
-  const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
-  return data?.message ?? (err instanceof Error ? err.message : "Error inesperado");
+  return parseApiError(err).message;
 }
 
 /**
@@ -30,9 +30,9 @@ export function BackupProductos({ onImportado }: { onImportado: () => void }) {
       a.download = `productos-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast("Backup descargado");
+      toast("Backup descargado", "success");
     } catch (err) {
-      toast(`No se pudo exportar: ${mensajeError(err)}`);
+      toast(`No se pudo exportar: ${mensajeError(err)}`, "danger");
     } finally {
       setTrabajando(false);
     }
@@ -43,7 +43,7 @@ export function BackupProductos({ onImportado }: { onImportado: () => void }) {
     try {
       backup = JSON.parse(await file.text());
     } catch {
-      toast("El archivo no es un JSON válido");
+      toast("El archivo no es un JSON válido", "warning");
       return;
     }
     const cantidad = (backup as { productos?: unknown[] })?.productos?.length ?? 0;
@@ -57,10 +57,10 @@ export function BackupProductos({ onImportado }: { onImportado: () => void }) {
     setTrabajando(true);
     try {
       const r = await productService.importar(backup);
-      toast(`Importación lista: ${r.actualizados} actualizados, ${r.creados} creados`);
+      toast(`Importación lista: ${r.actualizados} actualizados, ${r.creados} creados`, "success");
       onImportado();
     } catch (err) {
-      toast(`No se pudo importar: ${mensajeError(err)}`);
+      toast(`No se pudo importar: ${mensajeError(err)}`, "danger");
     } finally {
       setTrabajando(false);
     }

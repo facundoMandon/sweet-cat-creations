@@ -2,6 +2,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cloudinaryUrl, subirImagenCloudinary, firmarUploadCloudinary } from "@/lib/cloudinary";
 import { useToast } from "@/components/ui/toast";
+import { parseApiError } from "@/lib/errors";
 
 interface ImageUploaderProps {
   /** URL de imagen actual (puede ser Cloudinary o local/externa). */
@@ -23,11 +24,11 @@ export function ImageUploader({ imageUrl, publicId, onChange }: ImageUploaderPro
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      toast("Solo se permiten imágenes");
+      toast("Solo se permiten imágenes (JPG, PNG, WebP).", "warning");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      toast("La imagen debe pesar menos de 5 MB");
+      toast("La imagen debe pesar menos de 5 MB.", "warning");
       return;
     }
 
@@ -36,9 +37,9 @@ export function ImageUploader({ imageUrl, publicId, onChange }: ImageUploaderPro
       const firma = await firmarUploadCloudinary();
       const result = await subirImagenCloudinary(file, firma);
       onChange(result.url, result.publicId);
-      toast("Imagen subida correctamente");
+      toast("Imagen subida correctamente", "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Error al subir la imagen");
+      toast(`No se pudo subir la imagen: ${parseApiError(err).message}`, "danger");
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";

@@ -32,14 +32,32 @@ export function errorHandler(
 
   if (name === "SequelizeValidationError") {
     console.error("[validation]", err);
-    res.status(400).json({ success: false, message: "Datos inválidos" });
+    const errores = (err as { errors?: Array<{ path?: string; message?: string }> }).errors ?? [];
+    const primero = errores[0];
+    res.status(400).json({
+      success: false,
+      message: primero?.path ? `El campo "${primero.path}" es inválido` : "Datos inválidos",
+      ...(primero?.path ? { details: { field: primero.path } } : {}),
+    });
     return;
   }
   if (name === "SequelizeUniqueConstraintError") {
     console.error("[unique]", err);
-    res
-      .status(409)
-      .json({ success: false, message: "El registro ya existe" });
+    const path = (err as { errors?: Array<{ path?: string }> }).errors?.[0]?.path;
+    res.status(409).json({
+      success: false,
+      message: "El registro ya existe",
+      ...(path ? { details: { field: path } } : {}),
+    });
+    return;
+  }
+  if (name === "SequelizeDatabaseError") {
+    // Suele indicar que falta correr una migración (columna o tabla inexistente).
+    console.error("[db]", err);
+    res.status(500).json({
+      success: false,
+      message: "Error de base de datos. Revisá que estén corridas las migraciones de Backend/sql.",
+    });
     return;
   }
   if (name === "SequelizeForeignKeyConstraintError") {

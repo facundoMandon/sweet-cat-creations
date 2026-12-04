@@ -10,8 +10,9 @@ import { formatCurrency } from "@/lib/format";
 import { buildOrderMessage, whatsappUrl } from "@/lib/whatsapp";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Field, Input } from "@/components/ui/field";
+import { Field, InlineAlert, Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
+import { useFormErrors, reglas } from "@/hooks/use-form-errors";
 import { EmptyState } from "@/components/cat-loader";
 import { brand, seoMeta } from "@/config";
 import { mapsService } from "@/lib/services/maps";
@@ -81,13 +82,34 @@ function CheckoutPage() {
     if (usuario?.telefono) setTelefono((t) => t || usuario.telefono || "");
   }, [usuario]);
 
+  const { formRef, errors, validate, handleError, props } = useFormErrors();
+  const manana = React.useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }, []);
+
   const confirmar = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!nombre.trim() || !telefono.trim() || !direccionEnvio.trim() || !fecha) {
-      setError("Completá todos los campos para continuar.");
-      return;
-    }
+    const ok = validate({
+      nombre: () => reglas.requerido(nombre, "Ingresá tu nombre y apellido."),
+      telefono: () =>
+        !telefono.trim()
+          ? "Ingresá un teléfono para coordinar la entrega."
+          : !/^[\d\s+()-]{6,50}$/.test(telefono.trim())
+            ? "Sólo números, espacios, + y - (mínimo 6)."
+            : null,
+      direccion: () =>
+        reglas.requerido(direccionEnvio, "Elegí o escribí la dirección de entrega."),
+      PedidoFechaEntrega: () =>
+        !fecha
+          ? "Elegí la fecha de entrega."
+          : fecha < manana
+            ? "La entrega tiene que ser a partir de mañana."
+            : null,
+    });
+    if (!ok) return;
     setEnviando(true);
     try {
       // Punto exacto: el que marcó en el mapa o, si usa la dirección
@@ -165,10 +187,16 @@ function CheckoutPage() {
       setPedidoId(pedido.PedidoID);
       setWaLink(link);
       clear();
-      toast("¡Pedido confirmado! Abriendo WhatsApp...");
+      toast("¡Pedido confirmado! Abriendo WhatsApp...", "success");
       window.open(link, "_blank", "noopener,noreferrer");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos crear el pedido");
+      const apiError = handleError(err, {
+        ClienteNombre: "nombre",
+        ClienteTelefono: "telefono",
+        ClienteDireccion: "direccion",
+        PedidoDireccion: "direccion",
+      });
+      if (!apiError.field) setError(apiError.message);
     } finally {
       setEnviando(false);
     }
@@ -235,28 +263,36 @@ function CheckoutPage() {
         Finalizar compra
       </h1>
 
-      <form onSubmit={confirmar} className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <form ref={formRef} onSubmit={confirmar} noValidate className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <Card>
           <CardContent className="flex flex-col gap-4 p-6">
             <h2 className="font-display text-lg font-bold">Datos de entrega</h2>
-            <Field label="Nombre y apellido" htmlFor="nombre">
+            <Field label="Nombre y apellido" htmlFor="nombre" required error={errors["nombre"]}>
               <Input
+                {...props("nombre")}
                 id="nombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Sofía Pérez"
               />
             </Field>
-            <Field label="Teléfono" htmlFor="tel">
+            <Field label="Teléfono" htmlFor="tel" required error={errors["telefono"]}>
               <Input
+                {...props("telefono")}
                 id="tel"
                 value={telefono}
                 onChange={(e) => setTelefono(e.target.value)}
                 placeholder="11 5555 5555"
               />
             </Field>
-            <div className="flex flex-col gap-3">
-              <p className="font-display text-sm font-bold">Dirección de envío</p>
+            <div
+              {...props("direccion")}
+              tabIndex={-1}
+              className={`flex flex-col gap-3 rounded-2xl outline-none ${errors["direccion"] ? "ring-2 ring-destructive/40 p-2" : ""}`}
+            >
+              <p className="font-display text-sm font-bold">
+                Dirección de envío<span className="ml-0.5 text-destructive">*</span>
+              </p>
               {direccionGuardada ? (
                 <>
                   <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -292,24 +328,29 @@ function CheckoutPage() {
                   </React.Suspense>
                 </ClientOnly>
               ) : null}
+              {errors["direccion"] ? (
+                <p role="alert" className="text-xs font-semibold text-destructive">
+                  {errors["direccion"]}
+                </p>
+              ) : null}
             </div>
             <Field
               label="Fecha de entrega"
               htmlFor="fecha"
-              hint="Preparamos cada pedido con al menos 48hs de anticipación."
+              required
+              error={errors["PedidoFechaEntrega"]}
+              hint="La entrega puede ser a partir de mañana."
             >
               <Input
+                {...props("PedidoFechaEntrega")}
                 id="fecha"
                 type="date"
+                min={manana}
                 value={fecha}
                 onChange={(e) => setFecha(e.target.value)}
               />
             </Field>
-            {error ? (
-              <p className="rounded-xl bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive">
-                {error}
-              </p>
-            ) : null}
+            {error ? <InlineAlert variant="danger">{error}</InlineAlert> : null}
           </CardContent>
         </Card>
 

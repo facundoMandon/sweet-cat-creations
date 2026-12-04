@@ -11,6 +11,7 @@ import { DataTable, type Column } from "@/components/admin/data-table";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
+import { useFormErrors, reglas } from "@/hooks/use-form-errors";
 
 export const Route = createFileRoute("/admin/catalogo")({
   component: AdminCatalogo,
@@ -207,24 +208,43 @@ function SubcategoriaForm({
   const [catId, setCatId] = React.useState(
     row?.CatID ?? categorias[0]?.CatID ?? 1,
   );
+  const [guardando, setGuardando] = React.useState(false);
+  const { formRef, errors, validate, handleError, props } = useFormErrors();
 
   return (
     <form
+      ref={formRef}
+      noValidate
       onSubmit={async (e) => {
         e.preventDefault();
-        const input = { SubCatDescripcion: desc, CatID: catId };
-        if (row) await subcategoryService.update(row.CatID, row.SubCatID, input);
-        else await subcategoryService.create(input);
-        toast("Subcategoría guardada");
-        onSaved();
+        const ok = validate({
+          SubCatDescripcion: () => reglas.requerido(desc, "Completá la descripción."),
+          CatID: () =>
+            categorias.some((c) => c.CatID === catId)
+              ? null
+              : "Primero creá una categoría.",
+        });
+        if (!ok) return;
+        setGuardando(true);
+        try {
+          const input = { SubCatDescripcion: desc.trim(), CatID: catId };
+          if (row) await subcategoryService.update(row.CatID, row.SubCatID, input);
+          else await subcategoryService.create(input);
+          toast("Subcategoría guardada", "success");
+          onSaved();
+        } catch (err) {
+          handleError(err);
+        } finally {
+          setGuardando(false);
+        }
       }}
       className="flex flex-col gap-4"
     >
-      <Field label="Descripción">
-        <Input value={desc} onChange={(e) => setDesc(e.target.value)} required />
+      <Field label="Descripción" required error={errors["SubCatDescripcion"]}>
+        <Input {...props("SubCatDescripcion")} value={desc} onChange={(e) => setDesc(e.target.value)} />
       </Field>
-      <Field label="Categoría">
-        <Select value={catId} onChange={(e) => setCatId(Number(e.target.value))}>
+      <Field label="Categoría" required error={errors["CatID"]}>
+        <Select {...props("CatID")} value={catId} onChange={(e) => setCatId(Number(e.target.value))}>
           {categorias.map((c) => (
             <option key={c.CatID} value={c.CatID}>
               {c.CatDescripcion}
@@ -232,7 +252,9 @@ function SubcategoriaForm({
           ))}
         </Select>
       </Field>
-      <Button type="submit">Guardar</Button>
+      <Button type="submit" disabled={guardando}>
+        {guardando ? "Guardando..." : "Guardar"}
+      </Button>
     </form>
   );
 }
@@ -306,26 +328,32 @@ export function SimpleForm({
 }) {
   const [value, setValue] = React.useState(initial);
   const [guardando, setGuardando] = React.useState(false);
+  const { formRef, errors, setErrors, validate, handleError, props } = useFormErrors();
 
   return (
     <form
+      ref={formRef}
+      noValidate
       onSubmit={async (e) => {
         e.preventDefault();
+        if (!validate({ valor: () => reglas.requerido(value, `Completá ${label.toLowerCase()}.`) })) {
+          return;
+        }
         setGuardando(true);
         try {
-          await onSubmit(value);
+          await onSubmit(value.trim());
+        } catch (err) {
+          // Formulario de un solo campo: cualquier error de campo va acá.
+          const apiError = handleError(err);
+          if (apiError.field) setErrors({ valor: apiError.message });
         } finally {
           setGuardando(false);
         }
       }}
       className="flex flex-col gap-4"
     >
-      <Field label={label}>
-        <Input
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          required
-        />
+      <Field label={label} required error={errors["valor"]}>
+        <Input {...props("valor")} value={value} onChange={(e) => setValue(e.target.value)} />
       </Field>
       <Button type="submit" disabled={guardando}>
         {guardando ? "Guardando..." : "Guardar"}

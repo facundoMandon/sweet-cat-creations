@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
+import { useFormErrors, reglas } from "@/hooks/use-form-errors";
 
 export const Route = createFileRoute("/admin/clientes")({
   component: AdminClientes,
@@ -99,7 +100,7 @@ function AdminClientes() {
       }
       onDelete={async (c) => {
         await clientService.remove(c.ClienteID);
-        toast("Cliente eliminado");
+        toast("Cliente eliminado", "success");
         refresh();
       }}
       renderForm={({ row, close }) => (
@@ -114,6 +115,15 @@ function AdminClientes() {
     />
   );
 }
+
+/** Nombres de campo de la API → inputs de este formulario. */
+const ALIAS_CLIENTE: Record<string, string> = {
+  nombre: "ClienteNombre",
+  apellido: "ClienteApellido",
+  email: "ClienteEmail",
+  telefono: "ClienteTelefono",
+  direccion: "ClienteDireccion",
+};
 
 function ClienteForm({
   cliente,
@@ -132,38 +142,45 @@ function ClienteForm({
     ClienteTelefono: cliente?.ClienteTelefono ?? "",
     ClienteDireccion: cliente?.ClienteDireccion ?? "",
   });
-  const [error, setError] = React.useState("");
   const [guardando, setGuardando] = React.useState(false);
+  const { formRef, errors, validate, handleError, props } = useFormErrors();
 
   const set = (k: keyof ClienteInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const validar = (): string | null => {
-    if (!form.ClienteNombre.trim()) return "Ingresá el nombre";
-    if (!form.ClienteApellido?.trim() || form.ClienteApellido.trim().length > 50)
-      return "Ingresá el apellido (máx. 50 caracteres)";
-    if (!form.ClienteTelefono.trim()) return "Ingresá el teléfono";
-    if (!/^[\d\s+()-]{6,50}$/.test(form.ClienteTelefono.trim()))
-      return "El teléfono sólo puede tener números, espacios, + y -";
-    if (!form.ClienteDireccion.trim()) return "Ingresá la dirección";
-    if (form.ClienteDireccion.trim().length > 250)
-      return "La dirección no puede superar los 250 caracteres";
-    if (esAlta) {
-      if (!form.ClienteEmail?.trim()) return "Ingresá el email";
-      if (!(form.password && form.password.length >= 6))
-        return "La contraseña debe tener al menos 6 caracteres";
-    }
-    return null;
-  };
-
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const invalido = validar();
-    if (invalido) {
-      setError(invalido);
-      return;
-    }
-    setError("");
+    const ok = validate({
+      ClienteNombre: () => reglas.requerido(form.ClienteNombre, "Ingresá el nombre."),
+      ClienteApellido: () =>
+        !form.ClienteApellido?.trim()
+          ? "Ingresá el apellido."
+          : form.ClienteApellido.trim().length > 50
+            ? "Máximo 50 caracteres."
+            : null,
+      ClienteEmail: () =>
+        !esAlta
+          ? null
+          : reglas.requerido(form.ClienteEmail, "Ingresá el email.") ||
+            reglas.email(form.ClienteEmail ?? ""),
+      password: () =>
+        esAlta && !(form.password && form.password.length >= 6)
+          ? "La contraseña debe tener al menos 6 caracteres."
+          : null,
+      ClienteTelefono: () =>
+        !form.ClienteTelefono.trim()
+          ? "Ingresá el teléfono."
+          : !/^[\d\s+()-]{6,50}$/.test(form.ClienteTelefono.trim())
+            ? "Sólo números, espacios, + y - (mínimo 6)."
+            : null,
+      ClienteDireccion: () =>
+        !form.ClienteDireccion.trim()
+          ? "Ingresá la dirección."
+          : form.ClienteDireccion.trim().length > 250
+            ? "Máximo 250 caracteres."
+            : null,
+    });
+    if (!ok) return;
     setGuardando(true);
     try {
       if (cliente) {
@@ -183,22 +200,23 @@ function ClienteForm({
           ClienteDireccion: form.ClienteDireccion.trim(),
         });
       }
-      toast(cliente ? "Cliente actualizado" : "Cliente creado");
+      toast(cliente ? "Cliente actualizado" : "Cliente creado", "success");
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos guardar el cliente");
+      handleError(err, ALIAS_CLIENTE);
     } finally {
       setGuardando(false);
     }
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <Field label="Nombre">
-        <Input value={form.ClienteNombre} onChange={set("ClienteNombre")} />
+    <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <Field label="Nombre" required error={errors["ClienteNombre"]}>
+        <Input {...props("ClienteNombre")} value={form.ClienteNombre} onChange={set("ClienteNombre")} />
       </Field>
-      <Field label="Apellido">
+      <Field label="Apellido" required error={errors["ClienteApellido"]}>
         <Input
+          {...props("ClienteApellido")}
           value={form.ClienteApellido ?? ""}
           maxLength={50}
           onChange={set("ClienteApellido")}
@@ -206,9 +224,12 @@ function ClienteForm({
       </Field>
       <Field
         label="Email"
+        required={esAlta}
+        error={errors["ClienteEmail"]}
         {...(esAlta ? {} : { hint: "El email de acceso no se puede cambiar desde acá." })}
       >
         <Input
+          {...props("ClienteEmail")}
           type="email"
           value={form.ClienteEmail ?? ""}
           onChange={set("ClienteEmail")}
@@ -217,33 +238,31 @@ function ClienteForm({
         />
       </Field>
       {esAlta ? (
-        <Field label="Contraseña" hint="Mínimo 6 caracteres.">
+        <Field label="Contraseña" required hint="Mínimo 6 caracteres." error={errors["password"]}>
           <Input
+            {...props("password")}
             type="password"
             value={form.password ?? ""}
             onChange={set("password")}
           />
         </Field>
       ) : null}
-      <Field label="Teléfono">
+      <Field label="Teléfono" required error={errors["ClienteTelefono"]}>
         <Input
+          {...props("ClienteTelefono")}
           value={form.ClienteTelefono}
           maxLength={50}
           onChange={set("ClienteTelefono")}
         />
       </Field>
-      <Field label="Dirección">
+      <Field label="Dirección" required error={errors["ClienteDireccion"]}>
         <Input
+          {...props("ClienteDireccion")}
           value={form.ClienteDireccion}
           maxLength={250}
           onChange={set("ClienteDireccion")}
         />
       </Field>
-      {error ? (
-        <p className="rounded-xl bg-destructive/10 px-4 py-2 text-sm font-semibold text-destructive">
-          {error}
-        </p>
-      ) : null}
       <Button type="submit" disabled={guardando}>
         {guardando ? "Guardando..." : cliente ? "Guardar cambios" : "Crear cliente"}
       </Button>

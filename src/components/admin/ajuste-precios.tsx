@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
+import { parseApiError } from "@/lib/errors";
 
 function mensajeError(err: unknown): string {
-  const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
-  return data?.message ?? (err instanceof Error ? err.message : "Error inesperado");
+  return parseApiError(err).message;
 }
 
 /**
@@ -72,7 +72,7 @@ export function AjustePrecios({ onAplicado }: { onAplicado: () => void }) {
     setTrabajando(true);
     try {
       await productService.aplicarAjuste(Number(porcentaje.replace(",", ".")), redondeo);
-      toast(`Precios ajustados ${Number(porcentaje) > 0 ? "+" : ""}${porcentaje}%`);
+      toast(`Precios ajustados ${Number(porcentaje) > 0 ? "+" : ""}${porcentaje}%`, "success");
       qc.invalidateQueries({ queryKey: ["ajustesPrecio"] });
       onAplicado();
       cerrar();

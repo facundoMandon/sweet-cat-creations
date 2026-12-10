@@ -91,6 +91,7 @@ export function AddToCartModal({
           </div>
         </div>
 
+        {producto.PermiteTexto ? (
         <Field
           label="Texto personalizado"
           hint="Dedicatoria, colores del chocolate o cualquier detalle especial (opcional)."
@@ -102,6 +103,7 @@ export function AddToCartModal({
             maxLength={200}
           />
         </Field>
+        ) : null}
 
         <div className="flex items-center justify-between rounded-2xl bg-muted px-4 py-3">
           <span className="font-display text-sm font-semibold">Subtotal</span>

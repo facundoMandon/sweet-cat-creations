@@ -10,6 +10,7 @@ export interface ProductoInput {
   ProdImg: string | null
   ProdImgPublicId?: string | null | undefined
   EsCombo: boolean
+  PermiteTexto: boolean
   ProdPrecio: number
   ProdPrecioMayorista?: number | null
   eventoIds?: number[]

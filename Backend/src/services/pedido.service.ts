@@ -279,7 +279,8 @@ export async function createPedido(
           ProdID: producto.ProdID,
           Cantidad: item.Cantidad,
           ProdPrecioUnitario: precio,
-          TextoPersonalizado: item.TextoPersonalizado,
+          // Sólo los productos que lo permiten guardan texto personalizado.
+          TextoPersonalizado: producto.PermiteTexto ? item.TextoPersonalizado : null,
         } as never,
         { transaction: t }
       );
@@ -540,7 +541,8 @@ export async function updatePedido(
             ProdID: producto.ProdID,
             Cantidad: item.Cantidad,
             ProdPrecioUnitario: precio,
-            TextoPersonalizado: item.TextoPersonalizado,
+            // Sólo los productos que lo permiten guardan texto personalizado.
+          TextoPersonalizado: producto.PermiteTexto ? item.TextoPersonalizado : null,
           } as never,
           { transaction: t }
         );

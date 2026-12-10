@@ -56,7 +56,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     textoPersonalizado,
   ) => {
     setItems((prev) => {
-      const normalized = textoPersonalizado?.trim() || null
+      // Sólo los productos que lo permiten llevan texto personalizado.
+      const normalized = producto.PermiteTexto ? textoPersonalizado?.trim() || null : null
       // Solo agrupamos renglones idénticos (mismo producto y mismo texto)
       const existing = prev.find(
         (it) =>

@@ -100,7 +100,10 @@ function AdminProductos() {
       key: "tipo",
       header: "Tipo",
       render: (p) =>
-        p.EsCombo ? <Badge variant="dark">Combo</Badge> : <Badge variant="muted">Simple</Badge>,
+        <span className="flex flex-wrap gap-1">
+          {p.EsCombo ? <Badge variant="dark">Combo</Badge> : <Badge variant="muted">Simple</Badge>}
+          {p.PermiteTexto ? <Badge variant="info">Con texto</Badge> : null}
+        </span>,
     },
     {
       key: "eventos",
@@ -206,6 +209,7 @@ function ProductoForm({
     ProdImg: producto?.ProdImg ?? null,
     ProdImgPublicId: producto?.ProdImgPublicId ?? null,
     EsCombo: producto?.EsCombo ?? false,
+    PermiteTexto: producto?.PermiteTexto ?? false,
     ProdPrecio: producto?.ProdPrecio ?? 0,
     ProdPrecioMayorista: producto?.ProdPrecioMayorista ?? null,
     eventoIds: (producto?.eventos ?? []).map((e) => e.EventoID),
@@ -399,6 +403,21 @@ function ProductoForm({
           className="size-4 accent-[var(--primary)]"
         />
         Es un combo
+      </label>
+
+      <label className="flex cursor-pointer items-start gap-2 font-display text-sm font-semibold">
+        <input
+          type="checkbox"
+          checked={form.PermiteTexto}
+          onChange={(e) => set("PermiteTexto", e.target.checked)}
+          className="mt-0.5 size-4 accent-[var(--primary)]"
+        />
+        <span>
+          Permite texto personalizado
+          <span className="block font-sans text-xs font-normal text-muted-foreground">
+            Al comprarlo, el cliente puede escribir una dedicatoria o un detalle especial.
+          </span>
+        </span>
       </label>
 
       {form.EsCombo ? (

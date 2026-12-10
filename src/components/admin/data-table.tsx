@@ -273,7 +273,7 @@ export function DataTable<T>({
         <Modal
           open={formOpen}
           onClose={() => setFormOpen(false)}
-          title={editing ? `Editar ${title.toLowerCase()}` : `Nuevo ${createLabel.toLowerCase()}`}
+          title={editing ? `Editar ${(createLabel !== "Nuevo" ? createLabel : title).toLowerCase()}` : `Nuevo ${createLabel.toLowerCase()}`}
         >
           {renderForm({ row: editing, close: () => setFormOpen(false) })}
         </Modal>

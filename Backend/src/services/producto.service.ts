@@ -258,6 +258,8 @@ interface ProductoInput {
   ProdImg: string | null;
   ProdImgPublicId: string | null;
   EsCombo: boolean;
+  /** undefined = no vino en el cuerpo: al editar se mantiene el valor actual. */
+  PermiteTexto: boolean | undefined;
   ProdPrecio: number;
   ProdPrecioMayorista: number | null;
   eventoIds: number[] | undefined;
@@ -274,6 +276,10 @@ async function parseProductoInput(body: Record<string, unknown>): Promise<Produc
     ProdImg: optionalString(body["ProdImg"], "ProdImg", 500),
     ProdImgPublicId: optionalString(body["ProdImgPublicId"], "ProdImgPublicId", 200),
     EsCombo: requiredBoolean(body["EsCombo"] ?? false, "EsCombo"),
+    PermiteTexto:
+      body["PermiteTexto"] === undefined || body["PermiteTexto"] === null
+        ? undefined
+        : requiredBoolean(body["PermiteTexto"], "PermiteTexto"),
     ProdPrecio: requiredPositiveNumber(body["ProdPrecio"], "ProdPrecio"),
     ProdPrecioMayorista:
       body["ProdPrecioMayorista"] === undefined ||
@@ -345,6 +351,7 @@ export async function createProducto(
     ProdImg: input.ProdImg,
     ProdImgPublicId: input.ProdImgPublicId,
     EsCombo: input.EsCombo,
+    PermiteTexto: input.PermiteTexto ?? false,
     ProdPrecio: input.ProdPrecio,
     ProdPrecioMayorista: input.ProdPrecioMayorista,
   } as never);
@@ -372,6 +379,7 @@ export async function updateProducto(
     ProdImg: input.ProdImg,
     ProdImgPublicId: nuevoPublicId,
     EsCombo: input.EsCombo,
+    ...(input.PermiteTexto !== undefined ? { PermiteTexto: input.PermiteTexto } : {}),
     ProdPrecio: input.ProdPrecio,
     ProdPrecioMayorista: input.ProdPrecioMayorista,
   });
@@ -624,6 +632,7 @@ export async function importarProductos(body: Record<string, unknown>) {
         ProdImg: input.ProdImg,
         ProdImgPublicId: input.ProdImgPublicId,
         EsCombo: input.EsCombo,
+        ...(input.PermiteTexto !== undefined ? { PermiteTexto: input.PermiteTexto } : {}),
         ProdPrecio: input.ProdPrecio,
         ProdPrecioMayorista: input.ProdPrecioMayorista,
       };

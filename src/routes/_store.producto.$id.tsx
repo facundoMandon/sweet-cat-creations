@@ -199,6 +199,7 @@ function ProductoDetalle() {
             </Card>
           ) : null}
 
+          {producto.PermiteTexto ? (
           <Field
             label="Texto personalizado"
             hint="Dedicatoria o pedido especial (máx. 200 caracteres)."
@@ -210,6 +211,7 @@ function ProductoDetalle() {
               placeholder="Ej: ¡Feliz cumple, Sofi! 🖤"
             />
           </Field>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1 rounded-full border-2 border-input bg-card p-1">

@@ -19,6 +19,8 @@ export class Producto extends Model<
   declare ProdImg: string | null;
   declare ProdImgPublicId: string | null;
   declare EsCombo: boolean;
+  /** Si el cliente puede escribir un texto personalizado (dedicatoria) al comprarlo. */
+  declare PermiteTexto: boolean;
   declare ProdPrecio: number;
   /** Precio mayorista opcional: null si el producto tiene un único precio. */
   declare ProdPrecioMayorista: number | null;
@@ -71,6 +73,12 @@ Producto.init(
     },
 
     EsCombo: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+
+    PermiteTexto: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,

@@ -33,6 +33,8 @@ export interface Producto {
   ProdImg: string | null
   ProdImgPublicId?: string | null
   EsCombo: boolean
+  /** Si el cliente puede escribir un texto personalizado (dedicatoria) al comprarlo. */
+  PermiteTexto?: boolean
   ProdPrecio: number
   /** Precio mayorista opcional (null = precio único). */
   ProdPrecioMayorista?: number | null
